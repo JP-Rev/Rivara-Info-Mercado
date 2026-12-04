@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Info Mercado</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2430; --muted: #667085; --border: #e3e6ea;
+    --accent: #2f6f3e; --accent-soft: #e6f1e8; --usd: #1d5fa8; --ars: #8a5a00; --row-hover: #f2f5f8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --panel: #1a2029; --text: #e5e9ef; --muted: #98a2b3; --border: #2b3340;
+      --accent: #7cc28c; --accent-soft: #1f3326; --usd: #7fb2ec; --ars: #e2b45c; --row-hover: #212935;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; }
+  nav button { background: none; border: 0; padding: 8px 12px; border-radius: 6px; color: var(--muted); cursor: pointer; font: inherit; }
+  nav button.activo { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  main { padding: 16px; max-width: 1500px; margin: 0 auto; }
+  .filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 12px; }
+  .filtros label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 2px; }
+  input, select, button.btn { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); }
+  button.btn { cursor: pointer; }
+  button.btn.primario { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); white-space: nowrap; }
+  tbody tr.dato { cursor: pointer; }
+  tbody tr.dato:hover { background: var(--row-hover); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+  .USD { color: var(--usd); } .ARS { color: var(--ars); }
+  .muted { color: var(--muted); }
+  .chip { display: inline-block; padding: 1px 7px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
+  pre.original { white-space: pre-wrap; margin: 0; padding: 10px 12px; background: var(--bg); border-radius: 6px; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  tr.detalle td { background: var(--row-hover); }
+  .pie { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; color: var(--muted); }
+  .oculto { display: none; }
+  .tarjeta { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+  .tarjeta .meta { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .form { display: grid; gap: 10px; max-width: 520px; }
+  @media (max-width: 700px) { .ocultar-movil { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌾 Info Mercado</h1>
+  <nav>
+    <button data-tab="cotizaciones" class="activo">Cotizaciones</button>
+    <button data-tab="informativos">Mensajes sin precios</button>
+    <button data-tab="fuentes">Fuentes</button>
+    <button data-tab="importar">Importar</button>
+  </nav>
+</header>
+<main>
+  <!-- COTIZACIONES -->
+  <section id="tab-cotizaciones">
+    <div class="filtros">
+      <label>Grano <select id="f-grano"><option value="">Todos</option></select></label>
+      <label>Destino <input id="f-destino" list="l-destinos" placeholder="contiene..."><datalist id="l-destinos"></datalist></label>
+      <label>Corredor <select id="f-corredor"><option value="">Todos</option></select></label>
+      <label>Moneda <select id="f-moneda"><option value="">Todas</option><option>USD</option><option>ARS</option></select></label>
+      <label>Desde <input type="date" id="f-desde"></label>
+      <label>Hasta <input type="date" id="f-hasta"></label>
+      <label>Texto <input id="f-q" placeholder="entrega, calidad..."></label>
+      <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="f-ultimas"> Solo última por combinación</label>
+      <button class="btn primario" id="b-buscar">Buscar</button>
+      <button class="btn" id="b-csv">Exportar CSV</button>
+    </div>
+    <div class="panel">
+      <table>
+        <thead><tr>
+          <th>Fecha</th><th>Corredor</th><th>Grano</th><th>Destino</th><th>Precio</th>
+          <th>Plazo pago</th><th>Entrega</th><th class="ocultar-movil">Cosecha</th><th class="ocultar-movil">Calidad / tipo</th>
+        </tr></thead>
+        <tbody id="t-cot"></tbody>
+      </table>
+    </div>
+    <div class="pie"><span id="p-total"></span>
+      <span><button class="btn" id="b-ant">◀</button> <button class="btn" id="b-sig">▶</button></span></div>
+  </section>
+
+  <!-- INFORMATIVOS -->
+  <section id="tab-informativos" class="oculto">
+    <p class="muted">Mensajes guardados que no generaron cotizaciones (fundamentos, charla, condiciones). Sirven para revisar si el parser se pierde algún precio.</p>
+    <div id="l-informativos"></div>
+    <div class="pie"><span id="p-inf"></span><span><button class="btn" id="b-inf-mas">Ver más</button></span></div>
+  </section>
+
+  <!-- FUENTES -->
+  <section id="tab-fuentes" class="oculto">
+    <p class="muted">Cada chat (privado o grupo) que escribe al número conectado aparece acá. Solo se guardan los mensajes de las fuentes <b>activas</b>. El nombre de corredor es el que se muestra en la tabla.</p>
+    <div class="panel"><table>
+      <thead><tr><th>Activo</th><th>Corredor</th><th>Nombre WhatsApp</th><th>JID</th><th>Visto por primera vez</th></tr></thead>
+      <tbody id="t-fuentes"></tbody>
+    </table></div>
+    <p><button class="btn" id="b-reprocesar">Reprocesar todos los mensajes</button> <span id="r-reprocesar" class="muted"></span></p>
+  </section>
+
+  <!-- IMPORTAR -->
+  <section id="tab-importar" class="oculto">
+    <div class="tarjeta form">
+      <p class="muted" style="margin:0">Importá el historial desde WhatsApp: abrí el chat → ⋮ → Más → <b>Exportar chat</b> → <b>Sin archivos</b>. Subí el .txt que genera (si viene en .zip, descomprimilo primero).</p>
+      <label>Archivo .txt <input type="file" id="i-archivo" accept=".txt"></label>
+      <label>Corredor (vacío = nombre de cada remitente) <input id="i-corredor"></label>
+      <label>Excluir remitentes (separados por coma; ej. tus propios mensajes) <input id="i-excluir"></label>
+      <button class="btn primario" id="b-importar">Importar</button>
+      <div id="r-importar" class="muted"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const PAGINA = 200;
+let offset = 0, offsetInf = 0;
+
+const esc = (s) => (s ?? "").toString().replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = (v, m) => m === "ARS"
+  ? "$ " + v.toLocaleString("es-AR", { maximumFractionDigits: 0 })
+  : "USD " + v.toLocaleString("es-AR", { maximumFractionDigits: 2 });
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  return r.json();
+}
+
+function params() {
+  const p = new URLSearchParams();
+  for (const [k, id] of [["grano", "f-grano"], ["destino", "f-destino"], ["corredor", "f-corredor"],
+    ["moneda", "f-moneda"], ["desde", "f-desde"], ["hasta", "f-hasta"], ["q", "f-q"]]) {
+    const v = $("#" + id).value.trim(); if (v) p.set(k, v);
+  }
+  if ($("#f-ultimas").checked) p.set("ultimas", "true");
+  return p;
+}
+
+async function cargarOpciones() {
+  const o = await api("/api/opciones");
+  for (const g of o.granos) $("#f-grano").insertAdjacentHTML("beforeend", `<option>${esc(g)}</option>`);
+  for (const c of o.corredores) $("#f-corredor").insertAdjacentHTML("beforeend", `<option>${esc(c)}</option>`);
+  $("#l-destinos").innerHTML = o.destinos.map((d) => `<option value="${esc(d)}">`).join("");
+}
+
+async function cargarCotizaciones() {
+  const p = params(); p.set("limit", PAGINA); p.set("offset", offset);
+  const d = await api("/api/cotizaciones?" + p);
+  const tb = $("#t-cot"); tb.innerHTML = "";
+  for (const c of d.items) {
+    const precio = fmt(c.precio, c.moneda) + (c.precio_hasta ? " / " + c.precio_hasta.toLocaleString("es-AR") : "");
+    const tr = document.createElement("tr"); tr.className = "dato";
+    tr.innerHTML = `<td class="muted">${esc(c.fecha)}</td><td>${esc(c.corredor)}</td><td>${esc(c.grano)}</td>
+      <td>${esc(c.destino) || '<span class="muted">—</span>'}</td><td class="num ${c.moneda}">${esc(precio)}</td>
+      <td>${esc(c.plazo_pago) || '<span class="muted">—</span>'}</td><td>${esc(c.entrega) || '<span class="muted">—</span>'}</td>
+      <td class="ocultar-movil">${c.cosecha ? `<span class="chip">${esc(c.cosecha)}</span>` : ""}</td>
+      <td class="ocultar-movil">${esc(c.calidad)}</td>`;
+    const det = document.createElement("tr"); det.className = "detalle oculto";
+    det.innerHTML = `<td colspan="9"><div class="muted" style="margin-bottom:4px">Línea: <b>${esc(c.linea_original)}</b>${c.observaciones ? " · Obs: " + esc(c.observaciones) : ""}</div>
+      <pre class="original">${esc(c.mensaje_original)}</pre></td>`;
+    tr.onclick = () => det.classList.toggle("oculto");
+    tb.append(tr, det);
+  }
+  $("#p-total").textContent = `${d.total.toLocaleString("es-AR")} cotizaciones · mostrando ${d.total ? offset + 1 : 0}–${offset + d.items.length} · clic en una fila para ver el mensaje original`;
+  $("#b-ant").disabled = offset === 0; $("#b-sig").disabled = offset + PAGINA >= d.total;
+}
+
+async function cargarInformativos(reset = true) {
+  if (reset) { offsetInf = 0; $("#l-informativos").innerHTML = ""; }
+  const d = await api(`/api/mensajes?tipo=informativo&limit=50&offset=${offsetInf}`);
+  for (const m of d.items) $("#l-informativos").insertAdjacentHTML("beforeend",
+    `<div class="tarjeta"><div class="meta">${esc(m.fecha)} · ${esc(m.corredor)}</div><pre class="original">${esc(m.texto)}</pre></div>`);
+  offsetInf += d.items.length;
+  $("#p-inf").textContent = `${offsetInf} de ${d.total}`;
+  $("#b-inf-mas").disabled = offsetInf >= d.total;
+}
+
+async function cargarFuentes() {
+  const fs = await api("/api/fuentes");
+  $("#t-fuentes").innerHTML = fs.map((f) => `<tr>
+    <td><input type="checkbox" data-id="${f.id}" class="f-activo" ${f.activo ? "checked" : ""}></td>
+    <td><input data-id="${f.id}" class="f-corr" value="${esc(f.corredor)}" placeholder="Nombre del corredor"></td>
+    <td>${esc(f.nombre)}</td><td class="muted">${esc(f.jid)}</td><td class="muted">${esc(f.creado_en)}</td></tr>`).join("")
+    || `<tr><td colspan="5" class="muted">Todavía no llegó ningún mensaje por el webhook.</td></tr>`;
+  document.querySelectorAll(".f-activo").forEach((el) => el.onchange = () =>
+    api(`/api/fuentes/${el.dataset.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ activo: el.checked }) }));
+  document.querySelectorAll(".f-corr").forEach((el) => el.onchange = () =>
+    api(`/api/fuentes/${el.dataset.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ corredor: el.value }) }));
+}
+
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x === b));
+  document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("oculto", s.id !== "tab-" + b.dataset.tab));
+  if (b.dataset.tab === "informativos") cargarInformativos();
+  if (b.dataset.tab === "fuentes") cargarFuentes();
+});
+$("#b-buscar").onclick = () => { offset = 0; cargarCotizaciones(); };
+document.querySelectorAll(".filtros input").forEach((el) => el.addEventListener("keydown", (e) => { if (e.key === "Enter") $("#b-buscar").click(); }));
+$("#b-ant").onclick = () => { offset = Math.max(0, offset - PAGINA); cargarCotizaciones(); };
+$("#b-sig").onclick = () => { offset += PAGINA; cargarCotizaciones(); };
+$("#b-csv").onclick = () => { location.href = "/api/cotizaciones.csv?" + params(); };
+$("#b-inf-mas").onclick = () => cargarInformativos(false);
+$("#b-reprocesar").onclick = async () => {
+  if (!confirm("Se vuelven a generar todas las cotizaciones a partir de los mensajes originales. ¿Continuar?")) return;
+  $("#r-reprocesar").textContent = "Procesando...";
+  const r = await api("/api/reprocesar", { method: "POST" });
+  $("#r-reprocesar").textContent = `${r.mensajes} mensajes → ${r.cotizaciones} cotizaciones`;
+};
+$("#b-importar").onclick = async () => {
+  const f = $("#i-archivo").files[0]; if (!f) return alert("Elegí un archivo .txt");
+  const fd = new FormData(); fd.append("archivo", f); fd.append("corredor", $("#i-corredor").value); fd.append("excluir", $("#i-excluir").value);
+  $("#r-importar").textContent = "Importando...";
+  try {
+    const r = await api("/api/importar", { method: "POST", body: fd });
+    $("#r-importar").textContent = `${r.mensajes_nuevos} mensajes nuevos, ${r.duplicados} ya existían, ${r.cotizaciones} cotizaciones.`;
+    cargarOpciones();
+  } catch (e) { $("#r-importar").textContent = "Error: " + e.message; }
+};
+
+const hoy = new Date(); const hace7 = new Date(hoy - 7 * 864e5);
+$("#f-desde").value = hace7.toISOString().slice(0, 10);
+cargarOpciones().then(cargarCotizaciones);
+</script>
+</body>
+</html>

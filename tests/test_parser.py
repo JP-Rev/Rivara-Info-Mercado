@@ -1,0 +1,152 @@
+from app.parser import parsear_mensaje
+
+
+def filas(texto):
+    return [(f["grano"], f["destino"], f["precio"], f["moneda"], f["plazo_pago"], f["entrega"]) for f in parsear_mensaje(texto)]
+
+
+def test_linea_compacta_varios_destinos():
+    r = filas("Trigo pilar 299100 a12 chacabuco 293000 a12 cañuelas 293000 3 arroyos 330000 a12 max 1 fus min 250 fn Lib hb4 x 7")
+    assert r == [
+        ("Trigo", "Pilar", 299100, "ARS", "7 días", None),
+        ("Trigo", "Chacabuco", 293000, "ARS", "7 días", None),
+        ("Trigo", "Cañuelas", 293000, "ARS", "7 días", None),
+        ("Trigo", "Tres Arroyos", 330000, "ARS", "7 días", None),
+    ]
+
+
+def test_escalera_de_calidades_y_entrega():
+    out = parsear_mensaje("Trigo Avellaneda 305000 cam 315000 g20 x 20 ent 10 d ph 76 fus h 2%")
+    assert [(f["precio"], f["calidad"], f["plazo_pago"], f["entrega"]) for f in out] == [
+        (305000, "Cámara", "20 días", "10 d"),
+        (315000, "G20", "20 días", "10 d"),
+    ]
+
+
+def test_puertos_bs_as_y_mdp():
+    r = filas("Maíz Chivilcoy bs as 52000 x 25 m d p 50000 x 20")
+    assert r[0][1] == "Chivilcoy - Buenos Aires (puerto)" and r[0][4] == "25 días"
+    assert r[1][1] == "Mar del Plata" and r[1][4] == "20 días"
+
+
+def test_usd_sin_moneda_y_meses():
+    r = filas("Trigo del.guazu diciembre 185 Alvear dic 185 enero 205 Lib hb4")
+    assert r == [
+        ("Trigo", "Delta Guazú", 185, "USD", None, "Dic"),
+        ("Trigo", "General Alvear", 185, "USD", None, "Dic"),
+        ("Trigo", "General Alvear", 205, "USD", None, "Ene"),
+    ]
+
+
+def test_bloque_con_encabezados():
+    texto = """🥖 *Mkt e ideas de Trigo*
+
+🚢 *Bahía Blanca*
+. 203 usd  – Dispo/Cttual
+. 205 usd – Agosto
+
+📌 *Cosecha 2️⃣7️⃣*
+. 207 usd – Dic/Ene
+
+🛳️ *Necochea*
+. 200/202 usd – Cttual “Lote of proponer”
+💰 . 207 usd – Agosto/Sep  - Con Pago 07/08"""
+    out = parsear_mensaje(texto)
+    assert [(f["destino"], f["precio"], f["precio_hasta"], f["entrega"], f["cosecha"], f["plazo_pago"]) for f in out] == [
+        ("Bahía Blanca", 203, None, "Disponible/Contractual", None, None),
+        ("Bahía Blanca", 205, None, "Ago", None, None),
+        ("Bahía Blanca", 207, None, "Dic/Ene", "26/27", None),
+        ("Necochea", 200, 202, "Contractual", None, None),
+        ("Necochea", 207, None, "Ago/Sep", None, "Pago 07/08"),
+    ]
+
+
+def test_formato_ideas_de_precio():
+    texto = """*JV AGRA SRL Corredores de Cereales*
+*Ideas de Precio*
+
+🌱*Soja*
+Fabrica con descarga $575.000
+*EUDR* Px de fijaciones *+8 usd*
+
+*26/27*
+342 usd Abril
+
+🌽 *MAIZ*
+170 usd con desc,
+185 usd Febrero (menos 5 usd lo q llegue Marzo)
+
+🌾 *TRIGO*
+Rosario
+180 usd con desc"""
+    r = filas(texto)
+    assert r == [
+        ("Soja", None, 575000, "ARS", None, "Con descarga"),
+        ("Soja", None, 342, "USD", None, "Abr"),
+        ("Maíz", None, 170, "USD", None, "Con descarga"),
+        ("Maíz", None, 185, "USD", None, "Feb"),
+        ("Trigo", "Rosario", 180, "USD", None, "Con descarga"),
+    ]
+
+
+def test_listado_por_destino_con_pago_general():
+    texto = """🌾 *MERCADO TRIGO – 27/11/2026*
+_Entrega Nov/Dic · USD/tn_
+
+📍 *BUENOS AIRES*
+⭐ Tandil – Cámara – *USD 200*
+• Pilar – Art.12 – *USD 183*
+
+💵 *Pago a 6 días hábiles en todos los casos* (95% en la liquidación parcial)."""
+    out = parsear_mensaje(texto)
+    assert [(f["destino"], f["precio"], f["calidad"], f["entrega"], f["plazo_pago"]) for f in out] == [
+        ("Tandil", 200, "Cámara", "Nov/Dic", "6 días hábiles"),
+        ("Pilar", 183, "Art. 12", "Nov/Dic", "6 días hábiles"),
+    ]
+
+
+def test_destino_despues_del_precio():
+    r = filas("🌾 *TRIGO*\n$197.000 con desc Ros - $ 190.000 Del guazu")
+    assert [(x[1], x[2]) for x in r] == [("Rosario", 197000), ("Delta Guazú", 190000)]
+
+
+def test_una_linea_con_pago():
+    r = filas("🌽 *Maiz Bahía entrega Ene $288/290.000 con pago 09/12*")
+    assert r == [("Maíz", "Bahía Blanca", 288000, "ARS", "Pago 09/12", "Ene")]
+
+
+def test_descarta_fundamentos():
+    texto = """*DRC*
+Resumen e Ideas de Mercado – 30/11/2026
+💵 Dólar Nación: 1.601 / 1.610
+🌐 Cbot: 🌱 Soja: - 1.7 usd / 🌽 Maíz: - 2.4 usd /🌾 Trigo: - 2.4 usd
+
+🌱 *Soja*
+
+🏭 *Junín*
+💵 . 343 usd – Hasta 5/12"""
+    assert filas(texto) == [("Soja", "Junín", 343, "USD", None, "Hasta 5/12")]
+
+
+def test_mensajes_sin_precios():
+    for t in [
+        "🌐 *Cbot 12:45 hs*\n\n🌱 Soja: + 4.2 usd ⬆️\n🌽 Maíz: + 2.2 usd ⬆️\n💵 . Dólar mayorista operando $1618",
+        "📊🌱 Las posiciones de SOJA en el MATBA están bajando u$s 15",
+        "*Información BCR - 💵 Dólar Divisa Banco Nación*\n\n*ARS 135,13/USD Comprador - ARS 135,33/USD Vendedor*",
+        "🏛️ *Recuerden informe del USDA a las 13.00 hs*",
+        "•\tLa apreciacion del Real tambien es un dato alcista ya que esto haria que el productor Brasilero no tenga incentivos de venta.",
+        "<Multimedia omitido>",
+        "Soja Chivilcoy ret",
+    ]:
+        assert parsear_mensaje(t) == [], t
+
+
+def test_oferta_tachada_se_ignora():
+    assert parsear_mensaje("[_~Maiz con descarga 180 usd cupos mañana~_]\n*Comprador retirado*") == []
+
+
+def test_variante_en_calidad():
+    out = parsear_mensaje("🌍 *Soja EPA/RTRS* ( Prima +5 usd )\n* $437.000 – Disponible al 30/04")
+    assert out[0]["calidad"] == "EPA+RTRS"
+    assert out[0]["entrega"] == "Disponible al 30/04"
+    assert out[0]["observaciones"] == "Prima +5 usd"

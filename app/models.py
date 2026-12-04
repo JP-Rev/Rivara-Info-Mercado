@@ -1,0 +1,72 @@
+from datetime import datetime
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .db import Base
+
+
+class Fuente(Base):
+    """Un chat de WhatsApp (privado o grupo) del que se reciben mensajes."""
+
+    __tablename__ = "fuentes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    jid: Mapped[str] = mapped_column(String(120), unique=True)
+    nombre: Mapped[str | None] = mapped_column(String(200))  # pushName / nombre del grupo
+    corredor: Mapped[str | None] = mapped_column(String(200))  # cómo se muestra en la tabla
+    activo: Mapped[bool] = mapped_column(Boolean, default=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class Mensaje(Base):
+    """Mensaje original, tal cual llegó. Nunca se modifica: es la fuente de verdad."""
+
+    __tablename__ = "mensajes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    huella: Mapped[str] = mapped_column(String(64), unique=True)  # evita duplicados
+    origen: Mapped[str] = mapped_column(String(20))  # evolution | importacion
+    wa_id: Mapped[str | None] = mapped_column(String(120))
+    chat_jid: Mapped[str | None] = mapped_column(String(120))
+    remitente: Mapped[str | None] = mapped_column(String(200))
+    corredor: Mapped[str | None] = mapped_column(String(200), index=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, index=True)
+    texto: Mapped[str] = mapped_column(Text)
+    tipo: Mapped[str] = mapped_column(String(20), default="informativo", index=True)  # cotizacion | informativo
+    version_parser: Mapped[int] = mapped_column(Integer, default=0)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    cotizaciones: Mapped[list["Cotizacion"]] = relationship(
+        back_populates="mensaje", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class Cotizacion(Base):
+    """Una fila de precio extraída de un mensaje."""
+
+    __tablename__ = "cotizaciones"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mensaje_id: Mapped[int] = mapped_column(ForeignKey("mensajes.id", ondelete="CASCADE"), index=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime)
+    corredor: Mapped[str | None] = mapped_column(String(200))
+    grano: Mapped[str | None] = mapped_column(String(40))
+    destino: Mapped[str | None] = mapped_column(String(200))
+    precio: Mapped[float] = mapped_column(Numeric(14, 2))
+    precio_hasta: Mapped[float | None] = mapped_column(Numeric(14, 2))
+    moneda: Mapped[str] = mapped_column(String(3))
+    plazo_pago: Mapped[str | None] = mapped_column(String(100))
+    entrega: Mapped[str | None] = mapped_column(String(200))
+    cosecha: Mapped[str | None] = mapped_column(String(10))
+    calidad: Mapped[str | None] = mapped_column(String(100))
+    observaciones: Mapped[str | None] = mapped_column(Text)
+    linea_original: Mapped[str] = mapped_column(Text)
+
+    mensaje: Mapped[Mensaje] = relationship(back_populates="cotizaciones")
+
+    __table_args__ = (
+        Index("ix_cot_grano_fecha", "grano", "fecha"),
+        Index("ix_cot_destino", "destino"),
+        Index("ix_cot_fecha", "fecha"),
+    )
