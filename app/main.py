@@ -12,6 +12,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -80,8 +81,13 @@ async def webhook_evolution(request: Request, token: str = "", evento: str | Non
     return {"procesados": resultado}
 
 
-@app.get("/health")
-def health():
+@app.get("/api/health")
+def health(s: Session = Depends(get_session)):
+    """Sin autenticación: lo usa el healthcheck de Docker. Verifica que la base abra."""
+    try:
+        s.execute(select(1))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(503, f"base inaccesible: {e}") from e
     return {"ok": True}
 
 
@@ -297,4 +303,8 @@ async def importar(
 
 @app.get("/", dependencies=[Depends(autenticar)])
 def index():
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+# CSS de la base visual y el logo (sin datos: no piden autenticación).
+app.mount("/static", StaticFiles(directory=STATIC), name="static")

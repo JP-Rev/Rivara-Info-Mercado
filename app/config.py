@@ -7,7 +7,7 @@ def _bool(nombre: str, defecto: bool = False) -> bool:
     return os.getenv(nombre, str(defecto)).strip().lower() in ("1", "true", "si", "sí", "yes")
 
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./datos/mercado.db")
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./datos/infomercado.db")
 
 # Token que Evolution API debe mandar en la URL del webhook (?token=...). Obligatorio.
 WEBHOOK_TOKEN = os.getenv("WEBHOOK_TOKEN", "")

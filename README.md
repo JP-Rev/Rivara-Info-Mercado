@@ -22,160 +22,197 @@ guardados como `informativo` y solo se ven en la pestaña "Mensajes sin precios"
 ## Cómo funciona
 
 ```
-WhatsApp ──► Evolution API ──(webhook MESSAGES_UPSERT)──► app (FastAPI) ──► PostgreSQL
-                                                             │
-                                                  parser por reglas (sin IA)
-                                                             │
-                                          mensajes (original) ──1:N──► cotizaciones
+WhatsApp ──► Evolution API (1013) ──webhook──► Info Mercado (1012) ──► SQLite /storage/infomercado
+                                                     │
+                                           parser por reglas (sin IA)
+                                                     │
+                                  mensajes (original) ──1:N──► cotizaciones
 ```
 
-- `app/parser/` — parser por reglas. `diccionarios.py` tiene destinos, granos, meses y las
-  palabras que identifican fundamentos. **Para agregar un destino nuevo** se edita ese archivo.
-- `app/main.py` — webhook, API y la interfaz web (`app/static/index.html`).
+- `app/parser/` — parser por reglas, sin IA ni API keys. `diccionarios.py` tiene destinos,
+  granos, meses y las palabras que identifican fundamentos. **Para agregar un destino
+  nuevo** se edita ese archivo.
+- `app/main.py` — webhook, API y la interfaz web (`app/static/index.html`, con la base
+  visual `rivara-ui.css` copiada sin editar de Rivara-Infraestructura).
 - **Fuentes**: cada chat (privado o grupo) que escribe aparece en la pestaña *Fuentes*.
   Solo se guardan mensajes de fuentes **activas** (así no se almacenan chats personales).
-- **Reprocesar**: como el original se guarda siempre, cuando se mejora el parser se pueden
-  regenerar todas las cotizaciones (botón en *Fuentes* o `python -m app.importar_chat --reprocesar`).
+- **Reprocesar**: como el original se guarda siempre, cuando se mejora el parser se
+  regeneran todas las cotizaciones (botón en *Fuentes*).
 
 Probado con 4 chats reales (~50.000 mensajes): 41.800 mensajes con precios → ~150.000 cotizaciones.
 
-## Despliegue en el servidor Ubuntu (Docker Compose)
+### Stack
 
-### 1. Clonar y configurar
+Se aparta del stack estándar de la intranet (React + Express + Prisma) en el backend:
+es **Python (FastAPI + SQLAlchemy)** porque el núcleo es un parser de texto, y el resto
+del contrato se respeta igual: un contenedor, puerto 80 interno, SQLite en
+`/storage/infomercado` con WAL, healthcheck contra `127.0.0.1/api/health`, tema claro con
+`rivara-ui.css`.
+
+## Despliegue (contrato de Rivara-Infraestructura)
+
+| | |
+|---|---|
+| Código | `/srv/infomercado` |
+| Datos | `/storage/infomercado/infomercado.db` (+ `-wal`, `-shm`) |
+| Puerto app | **1012** |
+| Evolution API | **1013** (manager web para escanear el QR) — datos en `/storage/evolution` |
+| Contenedores | `infomercado`, `evolution-api`, `evolution-db`, `evolution-redis` |
+
+Evolution API v2 no soporta SQLite: trae su propio Postgres, que **solo usa Evolution**
+para guardar la sesión de WhatsApp. La app no lo toca. El webhook viaja por la red Docker
+`infomercado` (la crea el compose de la app, por eso la app se despliega primero).
+
+### 1. Verificar puertos libres
 
 ```bash
-git clone https://github.com/JP-Rev/Rivara-Info-Mercado.git
+docker ps --format 'table {{.Names}}\t{{.Ports}}' | grep -E ':(1012|1013)->' || echo "1012 y 1013 libres"
+```
+
+### 2. Desplegar la app
+
+```bash
+sudo /srv/deploy-app.sh infomercado https://github.com/JP-Rev/Rivara-Info-Mercado.git
+```
+
+La primera vez clona y frena porque falta el `.env` (es lo esperado). Crearlo con claves
+generadas:
+
+```bash
+cd /srv/infomercado && sudo cp .env.example .env && sudo chmod 600 .env
 ```
 
 ```bash
-cd Rivara-Info-Mercado && cp .env.example .env
+for v in WEBHOOK_TOKEN APP_PASSWORD; do sudo sed -i "s|^$v=CAMBIAR|$v=$(openssl rand -hex 24)|" .env; done
 ```
 
-Generá una clave por cada valor `CAMBIAR` del `.env` (una distinta para cada uno):
+El contenedor corre con UID 1000: darle el directorio de datos.
 
 ```bash
-openssl rand -hex 24
+sudo mkdir -p /storage/infomercado && sudo chown -R 1000:1000 /storage/infomercado
+```
+
+Volver a correr el deploy (ahora construye y levanta):
+
+```bash
+sudo /srv/deploy-app.sh infomercado
+```
+
+Verificar (tiene que decir `healthy` después de ~30 s, y responder `{"ok":true}`):
+
+```bash
+docker ps --filter name=infomercado --format '{{.Names}} {{.Status}}'
 ```
 
 ```bash
-nano .env
+curl -s http://127.0.0.1:1012/api/health
 ```
 
-> ⚠️ `.env` tiene contraseñas: ya está en `.gitignore`, no lo subas al repo.
-
-### 2a. Si **ya tenés** Evolution API corriendo
-
-Levantá solo la app y su base:
+### 3. Desplegar Evolution API
 
 ```bash
-docker compose up -d --build
+cd /srv/infomercado/evolution && sudo cp .env.example .env && sudo chmod 600 .env
 ```
-
-Configurá el webhook de tu instancia apuntando a la app (reemplazá los valores en mayúsculas;
-`URL_EVOLUTION` es donde responde tu Evolution, `INSTANCIA` el nombre de la instancia):
 
 ```bash
-curl -X POST "URL_EVOLUTION/webhook/set/INSTANCIA" \
-  -H "apikey: TU_API_KEY_EVOLUTION" -H "Content-Type: application/json" \
-  -d '{"webhook":{"enabled":true,"url":"http://IP_SERVIDOR:8000/webhook/evolution?token=TU_WEBHOOK_TOKEN","byEvents":false,"base64":false,"events":["MESSAGES_UPSERT"]}}'
+for v in EVOLUTION_API_KEY EVOLUTION_DB_PASSWORD; do sudo sed -i "s|^$v=CAMBIAR|$v=$(openssl rand -hex 24)|" .env; done
 ```
 
-Si Evolution corre en el mismo servidor pero en otro compose, usá la IP del host
-(o conectá ambos compose a una red Docker común y usá `http://app:8000/...`).
-
-### 2b. Si **no tenés** Evolution API: levantar todo junto
+El `WEBHOOK_TOKEN` tiene que ser **el mismo** que el de la app:
 
 ```bash
-docker compose --profile evolution up -d --build
+T=$(sudo grep '^WEBHOOK_TOKEN=' /srv/infomercado/.env | cut -d= -f2) && sudo sed -i "s|^WEBHOOK_TOKEN=.*|WEBHOOK_TOKEN=$T|" .env && unset T
 ```
-
-Esto levanta Postgres, Redis, Evolution API (puerto 8080) y la app (puerto 8000), con el
-webhook global ya configurado por la red interna de Docker.
-
-Crear la instancia de WhatsApp y obtener el QR:
 
 ```bash
-curl -X POST "http://localhost:8080/instance/create" \
-  -H "apikey: TU_EVOLUTION_API_KEY" -H "Content-Type: application/json" \
-  -d '{"instanceName":"rivara","integration":"WHATSAPP-BAILEYS","qrcode":true}'
+sudo mkdir -p /storage/evolution/{postgres,redis,instances}
 ```
 
-Escaneá el QR desde el manager web: `http://IP_SERVIDOR:8080/manager` (login con la
-`EVOLUTION_API_KEY`) → instancia `rivara` → conectar. En el teléfono: WhatsApp →
-Dispositivos vinculados → Vincular dispositivo.
+```bash
+docker compose up -d
+```
 
-> Recomendación: usar un **número dedicado** a recibir info de mercado (un chip aparte),
-> no tu WhatsApp personal.
+Verificar que no quedó ningún `CAMBIAR` y que los tres contenedores están arriba:
 
-### 3. Verificar
+```bash
+sudo grep -c CAMBIAR .env /srv/infomercado/.env
+```
 
 ```bash
 docker compose ps
 ```
 
 ```bash
-curl -s http://localhost:8000/health
+docker logs evolution-api 2>&1 | tail -20
 ```
 
-Debe responder `{"ok":true}`. Después pedile a un corredor que mande algo (o mandate un
-mensaje desde otro número), entrá a `http://IP_SERVIDOR:8000` (usuario/clave del `.env`),
-pestaña **Fuentes**, activá el chat y poné el nombre del corredor. Los mensajes siguientes
-ya aparecen en **Cotizaciones**.
-
-Si no llega nada, revisá los logs:
+Verificar que Evolution llega a la app por la red compartida (tiene que responder `{"ok":true}`):
 
 ```bash
-docker compose logs --tail=100 app
+docker exec evolution-api wget -qO- http://infomercado/api/health
 ```
 
-### 4. Importar el historial
+### 4. Vincular el número de WhatsApp
 
-Desde WhatsApp: abrir el chat → ⋮ → Más → **Exportar chat** → **Sin archivos**.
-Subí el `.txt` en la pestaña **Importar** indicando el nombre del corredor y, en *Excluir*,
-tu propio nombre tal como aparece en el chat (para no importar tus respuestas).
-Importar dos veces el mismo archivo no duplica mensajes.
-
-Por consola (el archivo tiene que estar dentro del contenedor):
+Crear la instancia (lee la clave del `.env` sin mostrarla; el número va con formato
+internacional `549` + área sin 0 + número sin 15):
 
 ```bash
-docker compose cp chat.txt app:/tmp/chat.txt
+K=$(sudo grep '^EVOLUTION_API_KEY=' /srv/infomercado/evolution/.env | cut -d= -f2) && curl -s -X POST http://127.0.0.1:1013/instance/create -H "apikey: $K" -H "Content-Type: application/json" -d '{"instanceName":"rivara","integration":"WHATSAPP-BAILEYS","qrcode":true,"number":"5492346568473"}'; unset K
 ```
 
+Escanear el QR: abrir `http://192.168.0.200:1013/manager`, entrar con la
+`EVOLUTION_API_KEY` (verla con `sudo grep EVOLUTION_API_KEY /srv/infomercado/evolution/.env`),
+instancia `rivara` → conectar. En el celular: WhatsApp → Dispositivos vinculados →
+Vincular dispositivo.
+
+### 5. Activar los corredores
+
+Entrar a `http://192.168.0.200:1012` (usuario `admin`, clave = `APP_PASSWORD` del `.env`).
+Cuando un corredor escriba, su chat aparece en **Fuentes**: tildar *Activo* y poner el
+nombre. Si no aparece nada:
+
 ```bash
-docker compose exec app python -m app.importar_chat /tmp/chat.txt --corredor "Ricardo Ellif" --excluir "Tu Nombre"
+docker logs infomercado 2>&1 | tail -30
 ```
+
+### 6. Importar el historial y sumar el enlace al portal
+
+- **Importar**: WhatsApp → chat → ⋮ → Más → Exportar chat → Sin archivos. Subir el `.txt`
+  en la pestaña *Importar* (en *Excluir* poné tu propio nombre como figura en el chat).
+- **Portal**: Admin del portal → nueva app → puerto `1012`.
+- **Contrato**: agregar en `docs/contrato-despliegue-apps.md` §1 de Rivara-Infraestructura
+  las filas 1012 (Info Mercado) y 1013 (Evolution API).
+
+### Actualizar
+
+```bash
+sudo /srv/deploy-app.sh infomercado
+```
+
+Si cambió el parser, tocar **Reprocesar** en *Fuentes* para regenerar las cotizaciones.
 
 ## Backups
 
-La base vive en el volumen `pgdata`. Backup:
+`backup-apps.sh` toma solo `/storage/infomercado/infomercado.db` con `sqlite3 .backup`
+(copia en caliente), igual que el resto de las apps: no hay que configurar nada.
 
-```bash
-docker compose exec -T db pg_dump -U mercado mercado | gzip > backup_mercado_$(date +%F).sql.gz
-```
+`/storage/evolution` contiene el Postgres de Evolution; el backup nocturno lo copia como
+archivos, lo que no da una copia consistente de un Postgres vivo. No es grave: lo único que
+guarda es la sesión de WhatsApp, y si se pierde se vuelve a escanear el QR. Se puede sumar
+`evolution` a `APPS_EXCLUIDAS` en `.backups-config`.
 
-Verificar que no quedó vacío:
-
-```bash
-ls -lh backup_mercado_*.sql.gz
-```
-
-Restaurar (sobre una base vacía):
-
-```bash
-gunzip -c backup_mercado_FECHA.sql.gz | docker compose exec -T db psql -U mercado mercado
-```
-
-> ⚠️ `docker compose down -v` **borra los volúmenes** (base de datos y sesión de WhatsApp).
-> Para detener sin perder datos usá `docker compose down` (sin `-v`).
+> ⚠️ Nunca `cp` del `.db` vivo. Backup a mano:
+> `sudo sqlite3 /storage/infomercado/infomercado.db ".backup '/storage/infomercado/backup-$(date +%F).db'"`
 
 ## Seguridad
 
-- La interfaz y la API piden usuario/clave (HTTP Basic) si `APP_PASSWORD` está definido.
-  Para exponerla fuera de la red local, ponela detrás de un reverse proxy con HTTPS
-  (Caddy, Nginx Proxy Manager, Traefik) — Basic auth sin HTTPS viaja en texto plano.
+- La interfaz y la API piden usuario/clave (HTTP Basic). Sin HTTPS viaja en texto plano:
+  usarla solo dentro de la red (ver §11 del contrato).
 - El webhook exige `?token=WEBHOOK_TOKEN`.
-- Evolution API (8080) no debería quedar abierto a internet: limitalo con el firewall
-  (`ufw`) o publicá el puerto solo en `127.0.0.1`.
+- El puerto 1013 (Evolution) es administrativo: no exponerlo fuera de la red local.
+- Los `.env` (`/srv/infomercado/.env` y `/srv/infomercado/evolution/.env`) llevan
+  `chmod 600` y nunca se suben al repo.
 
 ## Desarrollo local
 
@@ -191,7 +228,7 @@ pytest -q
 WEBHOOK_TOKEN=dev uvicorn app.main:app --reload
 ```
 
-Sin `DATABASE_URL` usa SQLite en `./datos/mercado.db`.
+Sin `DATABASE_URL` usa SQLite en `./datos/infomercado.db`.
 
 ### Mejorar el parser
 

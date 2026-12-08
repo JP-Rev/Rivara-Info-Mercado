@@ -1,20 +1,43 @@
+"""Conexión a la base SQLite.
+
+En el servidor la base vive en /storage/infomercado/infomercado.db (montado como
+/data en el contenedor). Ver docs/contrato-despliegue-apps.md §7 de
+Rivara-Infraestructura: se monta el DIRECTORIO, nunca el archivo .db.
+"""
+
 import os
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from .config import DATABASE_URL
 
-if DATABASE_URL.startswith("sqlite:///./"):
-    os.makedirs(os.path.dirname(DATABASE_URL.removeprefix("sqlite:///")) or ".", exist_ok=True)
+if not DATABASE_URL.startswith("sqlite:"):
+    raise RuntimeError("DATABASE_URL tiene que ser SQLite (sqlite:////data/infomercado.db)")
 
-_extra = {}
-if DATABASE_URL.startswith("sqlite"):
-    _extra["connect_args"] = {"check_same_thread": False}
-    if DATABASE_URL == "sqlite://":  # en memoria (tests): una sola conexión compartida
-        _extra["poolclass"] = StaticPool
-engine = create_engine(DATABASE_URL, pool_pre_ping=True, **_extra)
+_ruta = DATABASE_URL.removeprefix("sqlite:///")
+if _ruta and DATABASE_URL != "sqlite://":
+    os.makedirs(os.path.dirname(os.path.abspath(_ruta)), exist_ok=True)
+
+_extra = {"connect_args": {"check_same_thread": False, "timeout": 5}}
+if DATABASE_URL == "sqlite://":  # en memoria (tests): una sola conexión compartida
+    _extra["poolclass"] = StaticPool
+engine = create_engine(DATABASE_URL, **_extra)
+
+
+@event.listens_for(engine, "connect")
+def _pragmas(conexion, _registro):
+    # WAL: lecturas concurrentes con la escritura del webhook. busy_timeout: una
+    # escritura concurrente espera en vez de fallar con SQLITE_BUSY.
+    cur = conexion.cursor()
+    cur.execute("PRAGMA journal_mode = WAL")
+    cur.execute("PRAGMA busy_timeout = 5000")
+    cur.execute("PRAGMA foreign_keys = ON")
+    cur.execute("PRAGMA synchronous = NORMAL")
+    cur.close()
+
+
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 

@@ -82,3 +82,9 @@ def test_leer_export_multilinea():
     msgs = list(leer_export("16/8/2022, 14:22 - Darijo: linea 1\nlinea 2\n17/8/2022, 09:00 - Otro: hola"))
     assert msgs[0].texto == "linea 1\nlinea 2" and msgs[0].fecha == datetime(2022, 8, 16, 14, 22)
     assert msgs[1].remitente == "Otro"
+
+
+def test_health_y_estaticos():
+    assert cliente.get("/api/health").json() == {"ok": True}
+    assert cliente.get("/static/rivara-ui.css").status_code == 200
+    assert "rivara-ui.css" in cliente.get("/").text

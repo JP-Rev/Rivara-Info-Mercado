@@ -8,3 +8,4 @@ __pycache__/
 # Exportaciones de chats: contienen datos de terceros, no se suben al repo
 *.txt
 !requirements*.txt
+evolution/.env

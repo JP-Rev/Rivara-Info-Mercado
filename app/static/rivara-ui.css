@@ -1,0 +1,125 @@
+/* ==========================================================================
+   Base visual compartida de las apps de Rivara
+   ==========================================================================
+
+   Es la identidad del portal (Rivara-Intranet), promovida a archivo compartido
+   en septiembre de 2026. Antes cada app la retipeaba a mano: el portal la tenia
+   en su index.css y Finanzas Axion la habia copiado token por token, con lo
+   cual el verde #3c5a32 vivia escrito en dos lugares y cambiarlo en uno dejaba
+   al otro viejo.
+
+   Paleta clara y unica, a proposito: el verde #3c5a32 y el bordo #7f2a24 son
+   colores de TEXTO sobre papel claro. Invertirlos a un tema oscuro deja verde
+   oscuro sobre casi negro y no se lee nada, asi que aca no hay
+   prefers-color-scheme. El tema oscuro, cuando se haga, se define aca y lo
+   heredan todas las apps de una.
+
+   COMO SE USA
+     cp /srv/ui/rivara-ui.css mi-app/src/rivara-ui.css
+
+     // main.jsx -- la base primero, lo propio despues
+     import './rivara-ui.css'
+     import './index.css'
+
+   NO SE EDITA DENTRO DE UNA APP. Si algo hace falta para todas, se cambia aca y
+   se vuelve a copiar. Si es de una sola app, va en su index.css usando estos
+   tokens.
+
+   Lo que NO va aca: los colores de serie de los graficos. No son marca sino
+   codificacion de datos, se eligen por separacion perceptual y contraste, y
+   cada app define los suyos.
+
+   Horas Extra todavia usa la base anterior, que quedo en
+   rivara-ui-horasextra.css hasta que migre.
+   ========================================================================== */
+
+:root {
+  --primary: #3c5a32;
+  --accent: #7f2a24;
+  --highlight: #e8830c;
+  --secondary: #b9bf7c;
+
+  /* Verdes de la barra lateral y los paneles llenos */
+  --verde-hondo: #33502E;
+  --verde-sidebar: #2B3F27;
+  --verde-panel: #3D4D39;
+  --lima: #8FB43C;
+  --verde-claro: #EDF1E5;
+  --verde-borde: #D3DCC6;
+
+  /* Papel */
+  --bg: #F4F3EC;
+  --bg-alt: #FBFAF4;
+  --superficie: #FFFFFF;
+  --campo: #F1F0E7;
+
+  --text: #23301F;
+  --text-light: #6E6957;
+  --text-tenue: #7A6F55;
+  --text-apagado: #8A8471;
+
+  --border: #DEDBCC;
+  --border-fuerte: #D3D0C1;
+  --border-tenue: #E4E1D2;
+  --shadow: 0 2px 8px rgba(35, 48, 31, 0.09);
+
+  --serif: 'Zilla Slab', Georgia, 'Times New Roman', serif;
+  --sans: 'Source Sans 3', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+
+  font: 16px/1.5 var(--sans);
+  color-scheme: light;
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+#root {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+h1, h2 {
+  font-family: var(--serif);
+  font-weight: 600;
+  color: var(--text);
+}
+
+p { margin: 0; color: var(--text-light); }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { color: var(--highlight); }
+
+button { font: inherit; }
+
+/* Etiqueta chica en mayusculas, el recurso que el diseno usa para titular
+   cada bloque. */
+.eyebrow {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-tenue);
+}
+
+.aviso {
+  padding: 1rem;
+  color: var(--text-light);
+  text-align: center;
+}

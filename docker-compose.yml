@@ -1,85 +1,30 @@
-# Uso:
-#   App sola (ya tenés Evolution API en otro lado):   docker compose up -d --build
-#   App + Evolution API + Redis en este servidor:     docker compose --profile evolution up -d --build
+# Despliegue según docs/contrato-despliegue-apps.md (Rivara-Infraestructura):
+#   código en /srv/infomercado, datos en /storage/infomercado, puerto 1012.
+#
+#   /srv/deploy-app.sh infomercado https://github.com/JP-Rev/Rivara-Info-Mercado.git
+#
+# Evolution API (WhatsApp) se despliega aparte: ver evolution/docker-compose.yml.
 
 services:
-  db:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: mercado
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./docker/init-evolution-db.sh:/docker-entrypoint-initdb.d/10-evolution.sh:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d mercado"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  app:
+  infomercado:
     build: .
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
+    image: rivara-infomercado:local
+    container_name: infomercado
+    ports:
+      - "1012:80"
+    volumes:
+      - /storage/infomercado:/data        # el DIRECTORIO, no el archivo .db
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/mercado
+      DATABASE_URL: sqlite:////data/infomercado.db
       WEBHOOK_TOKEN: ${WEBHOOK_TOKEN}
       APP_USER: ${APP_USER:-admin}
       APP_PASSWORD: ${APP_PASSWORD}
       AUTO_ACTIVAR_FUENTES: ${AUTO_ACTIVAR_FUENTES:-false}
       TZ_MENSAJES: America/Argentina/Buenos_Aires
-    ports:
-      - "${APP_PORT:-8000}:8000"
-
-  redis:
-    image: redis:7-alpine
-    profiles: ["evolution"]
     restart: unless-stopped
-    command: redis-server --appendonly yes
-    volumes:
-      - redisdata:/data
 
-  evolution-api:
-    image: evoapicloud/evolution-api:v2.3.7
-    profiles: ["evolution"]
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_started
-    ports:
-      - "${EVOLUTION_PORT:-8080}:8080"
-    environment:
-      SERVER_URL: ${EVOLUTION_SERVER_URL:-http://localhost:8080}
-      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY}
-      DATABASE_ENABLED: "true"
-      DATABASE_PROVIDER: postgresql
-      DATABASE_CONNECTION_URI: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/evolution?schema=public
-      DATABASE_CONNECTION_CLIENT_NAME: evolution
-      DATABASE_SAVE_DATA_INSTANCE: "true"
-      DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
-      DATABASE_SAVE_MESSAGE_UPDATE: "false"
-      DATABASE_SAVE_DATA_CONTACTS: "true"
-      DATABASE_SAVE_DATA_CHATS: "true"
-      CACHE_REDIS_ENABLED: "true"
-      CACHE_REDIS_URI: redis://redis:6379/6
-      CACHE_REDIS_PREFIX_KEY: evolution
-      CACHE_LOCAL_ENABLED: "false"
-      # Webhook global → esta app (red interna de docker, no sale a internet)
-      WEBHOOK_GLOBAL_ENABLED: "true"
-      WEBHOOK_GLOBAL_URL: http://app:8000/webhook/evolution?token=${WEBHOOK_TOKEN}
-      WEBHOOK_GLOBAL_WEBHOOK_BY_EVENTS: "false"
-      WEBHOOK_EVENTS_MESSAGES_UPSERT: "true"
-      LOG_LEVEL: ERROR,WARN,INFO
-    volumes:
-      - evolution_instances:/evolution/instances
-
-volumes:
-  pgdata:
-  redisdata:
-  evolution_instances:
+# Red con nombre fijo para que Evolution API (otro proyecto Compose) llegue a
+# este contenedor como http://infomercado/ sin pasar por el host ni el firewall.
+networks:
+  default:
+    name: infomercado
