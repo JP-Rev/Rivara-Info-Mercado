@@ -36,7 +36,7 @@ from .diccionarios import (
     UNIDADES_NO_PRECIO,
 )
 
-VERSION_PARSER = 2
+VERSION_PARSER = 3
 
 USD_MIN, USD_MAX = 60, 3000  # USD/tn razonables (descarta primas "+8 usd" y variaciones)
 ARS_MIN, ARS_MAX = 10_000, 20_000_000
@@ -296,6 +296,9 @@ class _Ctx:
     variante: str | None = None
     obs_encabezado: str | None = None
     plazo_default: str | None = None
+    entrega_pie: str | None = None       # "Entrega 7 días corridos" en el bloque de condiciones
+    cosecha_mensaje: str | None = None   # cosecha anunciada antes del primer destino
+    en_condiciones: bool = False         # después de un encabezado "Condiciones"
     filas: list = field(default_factory=list)
 
 
@@ -576,6 +579,56 @@ def _texto_destino_encabezado(toks: list[Tok], con_emoji: bool) -> str | None:
     return None
 
 
+
+# Mensajes que no nombran el grano pero son inequívocamente de trigo (calidad
+# de molinería). Solo se usa si el mensaje no menciona ningún grano.
+_RE_MARCAS_TRIGO = re.compile(
+    r"\b(?:art(?:iculo|\.)?\s*12|gluten|hb4|molino|harina|fusarium|escudete|panader[oa]s?|panificable|w\s?\d{3})\b"
+)
+_RE_ALGUN_GRANO = re.compile(
+    r"\b(?:" + "|".join(sorted({re.escape(a) for al in GRANOS.values() for a in al}, key=len, reverse=True)) + r")\b"
+)
+# "Condiciones", "Condiciones generales", "Condiciones de compra"...
+_RE_ENCAB_CONDICIONES = re.compile(r"^condiciones\b.{0,30}$")
+# Calidad suelta delante del precio, bajo un encabezado de destino:
+#   "26 400.000" (gluten), "CC 280.000", "Prot 11 360.000", "Grado 2 300.000"
+_RE_CALIDAD_PRECIO = re.compile(
+    r"^(?P<cal>\d{2}|cc|cam(?:ara)?|prot(?:eina)?\.?\s*\d{1,2}(?:[.,]\d)?|g(?:rado)?\s*[123])\s+"
+    r"\$?\s*(?P<precio>\d{1,3}(?:\.\d{3})+|\d{5,8})$"
+)
+
+
+
+def _limpiar_no_precios(norm: str) -> str:
+    """Quita números que nunca son una cotización."""
+    norm = re.sub(r"\bw\s+(\d{3})\b", r"w\1", norm)                       # fuerza panadera: "w 350"
+    norm = re.sub(r"\b(?:menos|mas|bonif\w*|reb\w*)\s*\$\s*\d{1,4}\b", " ", norm)  # "menos $ 800"
+    norm = re.sub(r"\b\d{1,3}\s+pesos\b", " ", norm)                        # "le mejoro 100 pesos"
+    # porcentajes, salvo "pago 50%"
+    norm = re.sub(r"(pago\s+(?:a\s+)?)?\d+(?:[.,]\d+)?\s*%",
+                  lambda m: m.group(0) if m.group(1) else " ", norm)
+    return re.sub(r"\s{2,}", " ", norm).strip()
+
+
+def _inferir_grano(texto_norm: str) -> str | None:
+    if _RE_ALGUN_GRANO.search(texto_norm):
+        return None
+    return "Trigo" if _RE_MARCAS_TRIGO.search(texto_norm) else None
+
+
+def _calidad_corta(cal: str, grano: str | None) -> str:
+    cal = cal.strip()
+    if re.fullmatch(r"\d{2}", cal):
+        return f"Gluten {cal}" if grano == "Trigo" else cal
+    if cal in ("cc", "cam", "camara"):
+        return "Cámara" if cal != "cc" else "CC"
+    m = re.match(r"prot(?:eina)?\.?\s*(.+)", cal)
+    if m:
+        return f"Prot. {m.group(1)}"
+    m = re.match(r"g(?:rado)?\s*([123])", cal)
+    return f"Grado {m.group(1)}" if m else cal
+
+
 def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
     """Devuelve la lista de cotizaciones (dicts) encontradas en un mensaje.
 
@@ -587,6 +640,7 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
         return []
     texto = _RE_TACHADO.sub(" ", texto)  # ~tachado~ = oferta retirada
     ctx = _Ctx()
+    ctx.grano = _inferir_grano(" ".join(normalizar_linea(l)[0] or "" for l in texto.splitlines()))
     resultado: list[Cotizacion] = []
 
     for linea in texto.splitlines():
@@ -597,8 +651,38 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
             continue
         con_emoji_lugar = any(e in linea for e in EMOJIS_LUGAR)
         norm, obs = normalizar_linea(linea)
+        norm = _limpiar_no_precios(norm or "")
         if not norm:
             continue
+
+        # Bloque de condiciones al pie: no trae precios (el "100%" o "$1000 x
+        # pto" de una rebaja no son cotizaciones), solo entrega y pago generales.
+        if _RE_ENCAB_CONDICIONES.match(norm):
+            ctx.en_condiciones = True
+            continue
+        if ctx.en_condiciones and not _RE_ALGUN_GRANO.search(norm):
+            m_ent = re.search(r"\bentrega:?\s+(.+)$", linea.strip(), re.IGNORECASE)
+            if m_ent and norm.startswith("entrega") and not ctx.entrega_pie:
+                ctx.entrega_pie = m_ent.group(1).strip(" .*").capitalize()
+            plazos = [t.valor for t in tokenizar(norm) if t.tipo == "plazo"]
+            if plazos and not ctx.plazo_default:
+                ctx.plazo_default = plazos[0]
+            continue
+        ctx.en_condiciones = False
+
+        # "26 400.000" bajo un encabezado de destino: calidad + precio.
+        m_cp = _RE_CALIDAD_PRECIO.match(norm)
+        if m_cp and ctx.grano and ctx.destino:
+            precio = _ars(float(m_cp.group("precio").replace(".", "")), False)
+            if precio:
+                resultado.append(Cotizacion(
+                    grano=ctx.grano, destino=ctx.destino, precio=precio, moneda="ARS",
+                    entrega=ctx.entrega_default or ctx.entrega_pendiente, cosecha=ctx.cosecha,
+                    calidad=_calidad_corta(m_cp.group("cal"), ctx.grano),
+                    observaciones="; ".join(obs) or None, linea_original=linea.strip(),
+                ))
+                continue
+
         toks = tokenizar(norm)
         if not any(t.tipo == "grano" for t in toks):
             em = _grano_por_emoji(linea)
@@ -611,6 +695,8 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
         cos = _cosecha(norm)
         if cos:
             ctx.cosecha = cos
+            if ctx.destino is None and not resultado:
+                ctx.cosecha_mensaje = cos
 
         if granos and granos[0] != ctx.grano:
             if ctx.grano is not None:
@@ -631,7 +717,7 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
                 dest = _titulo(m_dest.group(1).split(" opcion")[0])
             if dest:
                 if dest != ctx.destino and not cos:
-                    ctx.cosecha = None
+                    ctx.cosecha = ctx.cosecha_mensaje
                 ctx.destino = dest
             entregas = [t.valor for t in toks if t.tipo in ("mes", "entrega")]
             if entregas and norm.startswith(("entrega", "ent ")):
@@ -675,4 +761,6 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
     for f in resultado:
         if not f.plazo_pago and ctx.plazo_default:
             f.plazo_pago = ctx.plazo_default
+        if not f.entrega and ctx.entrega_pie:
+            f.entrega = ctx.entrega_pie
     return [f.dict() for f in resultado]

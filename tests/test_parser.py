@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from app.parser import parsear_mensaje
 
 
@@ -150,3 +152,29 @@ def test_variante_en_calidad():
     assert out[0]["calidad"] == "EPA+RTRS"
     assert out[0]["entrega"] == "Disponible al 30/04"
     assert out[0]["observaciones"] == "Prima +5 usd"
+
+
+def test_trigo_sin_nombrar_grano_con_condiciones_al_pie():
+    """Mensaje de molino: no dice "trigo", calidad delante del precio y condiciones al final."""
+    texto = (
+        "Invertimos a precios de cosecha nueva\n*Cosecha 25/26 consultar*\n\n"
+        "*Navarro*\n30 410.000\n26 390.000\nArt 12 290.000\nCC 280.000\n\n"
+        "*25 de Mayo*\nProt 11 360.000\n\n"
+        "*Condiciones*\n• Entrega 7 días corridos\n• Pago 30 de cada entrega\n"
+        "• Escudete libre hasta 10%. Rebaja $1000 x pto excedente. Máx 20%.\n"
+        "• Libre harina amarilla, libre HB4.\n"
+        "• 100% sin bonificaciones *ni rebajas x proteína*, no bonifica grado 1, sin final.\n"
+    )
+    filas = parsear_mensaje(texto, datetime(2026, 12, 9))
+    assert [(f["destino"], f["precio"], f["calidad"]) for f in filas] == [
+        ("Navarro", 410000, "Gluten 30"), ("Navarro", 390000, "Gluten 26"), ("Navarro", 290000, "Art. 12"),
+        ("Navarro", 280000, "CC"), ("Veinticinco de Mayo", 360000, "Prot. 11"),
+    ]
+    assert {(f["grano"], f["plazo_pago"], f["entrega"], f["cosecha"]) for f in filas} == {
+        ("Trigo", "30 días", "7 días corridos", "25/26")}
+
+
+def test_numeros_que_no_son_precios():
+    assert parsear_mensaje("La soja me la mejora 100 pesos a 30600", datetime(2024, 1, 1))[0]["precio"] == 30600
+    assert parsear_mensaje("Trigo Alberti 230000 w 300", datetime(2026, 1, 1))[0]["precio"] == 230000
+    assert len(parsear_mensaje("Trigo Alberti 230000 w 300", datetime(2026, 1, 1))) == 1
