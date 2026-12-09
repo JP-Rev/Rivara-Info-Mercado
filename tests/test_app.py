@@ -331,3 +331,34 @@ def test_conversion_con_dolar_de_su_fecha():
     csv = cliente.get("/api/cotizaciones.csv?q=Rosario").text
     assert "dolar_bna;precio_ars;precio_usd" in csv and "330,0;;USD;1000,0;330000,0;330,0" in csv
     assert cliente.get("/api/alertas").json()["dolar"]["venta"] == 1000
+
+
+def test_estadisticas():
+    r = cliente.get("/api/estadisticas?grano=Soja&moneda=USD&periodo=todo")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["grano"] == "Soja" and d["destinos"] == [d["todos"]] and d["agrupado"] == "mes"
+    assert d["series"][0]["puntos"] and all(p["v"] > 0 for p in d["series"][0]["puntos"])
+    # comparar con un destino: máximo 3 series, y las a fijar no entran
+    otro = d["destinos_disponibles"][0]["destino"]
+    d2 = cliente.get(f"/api/estadisticas?grano=Soja&moneda=USD&periodo=todo&destinos={d['todos']}|{otro}|a|b").json()
+    assert d2["destinos"][:2] == [d["todos"], otro] and len(d2["series"]) == 3
+    assert cliente.get("/api/estadisticas?grano=NoExiste&periodo=raro").json()["periodo"] == "1a"
+
+
+def test_estadisticas_mediana_y_huecos():
+    from datetime import date, datetime
+    from app import estadisticas
+    from app.db import SessionLocal
+    from app.models import Cotizacion, Mensaje
+    with SessionLocal() as s:
+        m = Mensaje(huella="est-1", origen="importacion", fecha=datetime(2026, 3, 2), texto="x", tipo="cotizacion")
+        s.add(m)
+        for dia, precio in [(2, 100), (3, 110), (4, 3000), (5, 105), (6, 104)]:  # 3000: typo
+            m.cotizaciones.append(Cotizacion(fecha=datetime(2026, 3, dia), grano="Colza", precio=precio, moneda="USD",
+                                             destino="Necochea", linea_original="x"))
+        s.commit()
+        r = estadisticas.calcular(s, "Colza", "USD", "1a", hoy=date(2026, 3, 10))
+        p, = r["series"][0]["puntos"]
+        assert p == {"t": "2026-03-02", "v": 104.5, "n": 4}  # el 3000 queda afuera; mediana de 100,104,105,110
+        assert r["resumen"]["ultimo"]["v"] == 104.5 and r["resumen"]["variacion"] is None

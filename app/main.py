@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, object_session
 
-from . import auth, config, correo, dolar, monitor
+from . import auth, config, correo, dolar, estadisticas, monitor
 from .db import Base, engine, get_session, migrar
 from .evolution import extraer_mensajes
 from .ingesta import generar_cotizaciones, guardar_mensaje, reprocesar
@@ -264,6 +264,14 @@ def exportar_csv(
         iter([buf.getvalue()]), media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
     )
+
+
+@app.get("/api/estadisticas", dependencies=[usuario_requerido])
+def ver_estadisticas(grano: str | None = None, moneda: str = "USD", periodo: str = "1a",
+                     destinos: str | None = None, s: Session = Depends(get_session)):
+    """Evolución por destino (mediana) y actividad. `destinos` separados por «|»."""
+    lista = [d.strip() for d in destinos.split("|")] if destinos else None
+    return estadisticas.calcular(s, grano, moneda, periodo, lista)
 
 
 @app.get("/api/opciones", dependencies=[usuario_requerido])

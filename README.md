@@ -211,6 +211,24 @@ sudo /srv/deploy-app.sh infomercado
 
 Si cambió el parser, tocar **Reprocesar** en *Fuentes* para regenerar las cotizaciones.
 
+## Estadísticas
+
+Menú *Estadísticas* (todos los usuarios): por grano, moneda y período (último mes a
+todo el historial).
+
+- **Evolución del precio**: mediana por día, semana o mes según el rango. La mediana
+  hace que un precio mal tipeado no mueva la línea, y además se descartan los valores a
+  más de 2x de la mediana. Por defecto es "Todos los destinos"; se pueden comparar
+  hasta 3 series (la paleta está validada para 3 colores entre sí). La línea se corta
+  donde no hubo precios. Tiene vista de tabla.
+- **Último precio y variación** contra el período anterior, solo con períodos de 3
+  precios o más.
+- **Precios recibidos por mes** y **destinos con más precios** (tocar uno lo suma al
+  gráfico).
+- En pesos conviene mirar períodos cortos: la inflación hace que comparar años no
+  diga nada. Cuando haya histórico del dólar se podrá ver todo convertido.
+- Las cotizaciones "a fijar" no entran (no tienen precio).
+
 ## Dólar BNA y precios en las dos monedas
 
 La app lee el **dólar BNA divisa (venta)** de la página pública del Banco Nación
