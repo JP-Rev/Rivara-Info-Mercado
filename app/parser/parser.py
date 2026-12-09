@@ -36,7 +36,7 @@ from .diccionarios import (
     UNIDADES_NO_PRECIO,
 )
 
-VERSION_PARSER = 3
+VERSION_PARSER = 4
 
 USD_MIN, USD_MAX = 60, 3000  # USD/tn razonables (descarta primas "+8 usd" y variaciones)
 ARS_MIN, ARS_MAX = 10_000, 20_000_000
@@ -299,6 +299,8 @@ class _Ctx:
     entrega_pie: str | None = None       # "Entrega 7 días corridos" en el bloque de condiciones
     cosecha_mensaje: str | None = None   # cosecha anunciada antes del primer destino
     en_condiciones: bool = False         # después de un encabezado "Condiciones"
+    pie_entrega: tuple | None = None     # (filas al momento, entrega) de una línea "FW Dic/Ene" sin precio
+    inicio_seccion: int = 0              # primera fila del último encabezado de grano
     filas: list = field(default_factory=list)
 
 
@@ -593,7 +595,8 @@ _RE_ENCAB_CONDICIONES = re.compile(r"^condiciones\b.{0,30}$")
 # Calidad suelta delante del precio, bajo un encabezado de destino:
 #   "26 400.000" (gluten), "CC 280.000", "Prot 11 360.000", "Grado 2 300.000"
 _RE_CALIDAD_PRECIO = re.compile(
-    r"^(?P<cal>\d{2}|cc|cam(?:ara)?|prot(?:eina)?\.?\s*\d{1,2}(?:[.,]\d)?|g(?:rado)?\s*[123])\s+"
+    r"^(?P<cal>\d{2}|cc|cam(?:ara)?|prot(?:eina)?\.?\s*\d{1,2}(?:[.,]\d)?|g(?:rado)?\s*[123]"
+    r"|(?:gtn|glt|glut|gluten|gl|g)\.?\s*\d{2})\s*[:=-]?\s+"
     r"\$?\s*(?P<precio>\d{1,3}(?:\.\d{3})+|\d{5,8})$"
 )
 
@@ -625,6 +628,9 @@ def _calidad_corta(cal: str, grano: str | None) -> str:
     m = re.match(r"prot(?:eina)?\.?\s*(.+)", cal)
     if m:
         return f"Prot. {m.group(1)}"
+    m = re.fullmatch(r"(?:gtn|glt|glut|gluten|gl|g)\.?\s*(\d{2})", cal)  # "Gtn 26" = gluten 26
+    if m:
+        return f"Gluten {m.group(1)}"
     m = re.match(r"g(?:rado)?\s*([123])", cal)
     return f"Grado {m.group(1)}" if m else cal
 
@@ -706,6 +712,7 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
                 ctx.entrega_default = None
             ctx.grano = granos[0]
         if granos and not tiene_precio:
+            ctx.inicio_seccion = len(resultado)
             ctx.variante = _variante(norm)
             ctx.obs_encabezado = "; ".join(obs) or None
 
@@ -730,6 +737,14 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
             plazos = [t.valor for t in toks if t.tipo == "plazo"]
             if plazos:
                 ctx.plazo_default = plazos[0]
+            # "FW DIC/ENE" / "Entrega Dic-Ene" después de los precios: vale para
+            # todo el mensaje, si no vienen más precios detrás (se decide al final).
+            solo_entrega = all(
+                t.tipo in ("mes", "entrega", "sep") or (t.tipo == "palabra" and t.valor in ("fw", "forward", "entrega", "ent"))
+                for t in toks
+            )
+            if resultado and entregas and solo_entrega and re.match(r"^(?:fw|forward|entrega|ent)\b", norm):
+                ctx.pie_entrega = (len(resultado), " ".join(dict.fromkeys(entregas)))
             continue
 
         filas = _procesar_linea_con_precios(toks, ctx, linea, obs)
@@ -763,4 +778,7 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
             f.plazo_pago = ctx.plazo_default
         if not f.entrega and ctx.entrega_pie:
             f.entrega = ctx.entrega_pie
+    if ctx.pie_entrega and ctx.pie_entrega[0] == len(resultado):
+        for f in resultado[ctx.inicio_seccion:]:
+            f.entrega = f.entrega or ctx.pie_entrega[1]
     return [f.dict() for f in resultado]

@@ -85,6 +85,7 @@
         <div class="pt-titulo">
           <h2>Cotizaciones</h2>
           <div class="pt-titulo-acciones">
+            <button type="button" class="rv-btn rv-btn--fantasma" id="b-hoy">Hoy</button>
             <button type="button" class="rv-btn rv-btn--fantasma" id="b-limpiar">Limpiar filtros</button>
             <button type="button" class="rv-btn rv-btn--secundario" id="b-csv"><span data-icono="planilla" data-tamano="17"></span>Exportar CSV</button>
           </div>
@@ -214,6 +215,7 @@ const esc = (s) => (s ?? "").toString().replace(/[&<>"']/g, (c) => ({ "&": "&amp
 const nada = '<span class="im-nada">—</span>';
 const num = (v, dec = 0) => v.toLocaleString("es-AR", { maximumFractionDigits: dec });
 // "2026-12-03 10:20" → "03/12/26 10:20"
+const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const fechaCorta = (f) => f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(2, 4)} ${f.slice(11)}` : "";
 
 async function api(url, opts = {}) {
@@ -307,7 +309,9 @@ async function cargarCotizaciones() {
   tb.innerHTML = "";
   if (!d.items.length) {
     tb.innerHTML = `<tr><td colspan="9" class="pt-vacio">${totalCot
-      ? "No hay cotizaciones con estos filtros. Ampliá las fechas o tocá «Limpiar filtros»."
+      ? ($("#f-desde").value === hoyLocal() && $("#f-hasta").value === hoyLocal()
+        ? "Todavía no llegaron cotizaciones hoy. Para ver días anteriores cambiá <strong>Desde</strong> o tocá «Limpiar filtros»."
+        : "No hay cotizaciones con estos filtros. Ampliá las fechas o tocá «Limpiar filtros».")
       : "Todavía no hay cotizaciones. Subí un chat en <strong>Importar chat</strong> o activá un corredor en <strong>Fuentes</strong>."}</td></tr>`;
   }
   for (const c of d.items) {
@@ -341,6 +345,7 @@ const buscar = () => { offset = 0; cargarCotizaciones(); };
 $("#filtros").onsubmit = (e) => { e.preventDefault(); buscar(); };
 $("#buscador").addEventListener("keydown", (e) => { if (e.key === "Enter") { mostrar("cotizaciones"); buscar(); } });
 $("#b-limpiar").onclick = () => { $("#filtros").reset(); $("#buscador").value = ""; buscar(); };
+$("#b-hoy").onclick = () => { $("#f-desde").value = $("#f-hasta").value = hoyLocal(); buscar(); };
 $("#b-ant").onclick = () => { offset = Math.max(0, offset - PAGINA); cargarCotizaciones(); };
 $("#b-sig").onclick = () => { offset += PAGINA; cargarCotizaciones(); };
 $("#b-csv").onclick = () => { location.href = "/api/cotizaciones.csv?" + params(); };
@@ -502,9 +507,9 @@ $("#salir").onclick = async () => {
   $("#perfil-rol").textContent = yo.es_admin ? "Administrador · cambiar clave" : "Cambiar clave";
   $$(".solo-admin").forEach((el) => el.classList.toggle("oculto", !yo.es_admin));
 
-  // Por defecto, la última semana: los chats traen años de historia.
-  $("#f-desde").value = new Date(hoy - 7 * 864e5).toISOString().slice(0, 10);
-  $("#r-desde").value = $("#f-desde").value;
+  // Por defecto, el día de hoy (fecha local, no UTC: después de las 21 h
+  // toISOString ya daría mañana).
+  $("#f-desde").value = $("#f-hasta").value = $("#r-desde").value = hoyLocal();
   try { await Promise.all([cargarOpciones(), cargarResumen()]); } catch (e) { fallo(e); }
   cargarCotizaciones();
 })();

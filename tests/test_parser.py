@@ -178,3 +178,14 @@ def test_numeros_que_no_son_precios():
     assert parsear_mensaje("La soja me la mejora 100 pesos a 30600", datetime(2024, 1, 1))[0]["precio"] == 30600
     assert parsear_mensaje("Trigo Alberti 230000 w 300", datetime(2026, 1, 1))[0]["precio"] == 230000
     assert len(parsear_mensaje("Trigo Alberti 230000 w 300", datetime(2026, 1, 1))) == 1
+
+
+def test_gtn_es_gluten_y_fw_al_pie():
+    texto = (
+        "🌾 TRIGO MOLCA 🌾\n\n#CHACABUCO\nConsultar.\n\n#PILAR.\n\n*Gtn 24: $ 330000.\n*Gtn 26: $ 370000.\n\n"
+        "#CAÑUELAS.\n\n*Gtn 30: $ 410000.\n\n✅ Pago 18 días Hábiles de Aplicación/Fijación.\n✅ FW DIC/ENE (12:00-15:00)\n"
+    )
+    filas = parsear_mensaje(texto, datetime(2026, 12, 9))
+    assert [(f["destino"], f["precio"], f["calidad"]) for f in filas] == [
+        ("Pilar", 330000, "Gluten 24"), ("Pilar", 370000, "Gluten 26"), ("Cañuelas", 410000, "Gluten 30")]
+    assert {(f["grano"], f["plazo_pago"], f["entrega"]) for f in filas} == {("Trigo", "18 días hábiles", "Dic/Ene")}
