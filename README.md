@@ -211,6 +211,23 @@ sudo /srv/deploy-app.sh infomercado
 
 Si cambió el parser, tocar **Reprocesar** en *Fuentes* para regenerar las cotizaciones.
 
+## Dólar BNA y precios en las dos monedas
+
+La app lee el **dólar BNA divisa (venta)** de la página pública del Banco Nación
+(solapa *Divisas*, igual que Rivara-CotizacionBNA) y lo guarda por fecha publicada
+en la tabla `dolar`. Desde las **14 h, cada 30 min, días hábiles**, consulta hasta
+que el BNA publique la fecha del día; ahí para hasta el día hábil siguiente. Al
+arrancar consulta una vez para tener un valor a la vista.
+
+- Cada precio muestra el equivalente en la otra moneda (≈) con el dólar **de su
+  fecha** (o el último publicado antes). El CSV suma `dolar_bna`, `precio_ars` y
+  `precio_usd`.
+- La banda superior muestra el valor, su fecha y la hora en que se leyó.
+  *Configuración* muestra el estado y permite consultar el BNA en el momento.
+- **Histórico:** solo se guarda desde que la app empezó a leerlo. Las cotizaciones
+  anteriores quedan sin convertir hasta cargar el histórico en la tabla `dolar`
+  (`fuente = 'manual'`). Pendiente: una forma de importarlo desde la app.
+
 ## Aviso por mail si se cae WhatsApp
 
 La app consulta una vez por hora, de 05:00 a 21:00, el estado de la instancia

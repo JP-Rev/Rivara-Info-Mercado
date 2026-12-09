@@ -307,3 +307,27 @@ def test_negocios_a_fijar_api_y_edicion():
     nueva = cliente.post(f"/api/mensajes/{c['mensaje_id']}/cotizaciones",
                          json={"modalidad": "a_fijar", "grano": "Soja", "prima": -2.5, "prima_unidad": "%", "fijacion": "Hasta Dic 26"}).json()
     assert nueva["prima_unidad"] == "%" and nueva["precio"] is None
+
+
+def test_conversion_con_dolar_de_su_fecha():
+    from datetime import date as _date
+    from app.db import SessionLocal
+    from app.models import Dolar
+    with SessionLocal() as s:
+        s.query(Dolar).delete()
+        s.add(Dolar(fecha=_date(2020, 1, 1), venta=1000, fuente="manual"))
+        s.commit()
+    url = "/webhook/evolution?token=secreto-test"
+    jid = "5491166666666@s.whatsapp.net"
+    cliente.post(url, json=payload("hola", jid=jid, wa_id="D0"))
+    fuente = next(f for f in cliente.get("/api/fuentes").json() if f["jid"] == jid)
+    cliente.patch(f"/api/fuentes/{fuente['id']}", json={"activo": True})
+    cliente.post(url, json=payload("Soja Rosario 330 usd dispo\nTrigo Rosario 285000 dispo", jid=jid, wa_id="D1"))
+    items = cliente.get("/api/cotizaciones?q=Rosario&corredor=").json()["items"]
+    soja = next(c for c in items if c["grano"] == "Soja" and c["precio"] == 330)
+    trigo = next(c for c in items if c["grano"] == "Trigo" and c["precio"] == 285000)
+    assert (soja["equivalente"], soja["equivalente_moneda"], soja["tipo_cambio"]) == (330000, "ARS", 1000)
+    assert (trigo["equivalente"], trigo["equivalente_moneda"]) == (285, "USD")
+    csv = cliente.get("/api/cotizaciones.csv?q=Rosario").text
+    assert "dolar_bna;precio_ars;precio_usd" in csv and "330,0;;USD;1000,0;330000,0;330,0" in csv
+    assert cliente.get("/api/alertas").json()["dolar"]["venta"] == 1000

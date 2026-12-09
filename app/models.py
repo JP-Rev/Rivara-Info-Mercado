@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -127,3 +127,15 @@ class Ajuste(Base):
 
     clave: Mapped[str] = mapped_column(String(60), primary_key=True)
     valor: Mapped[str | None] = mapped_column(Text)
+
+
+class Dolar(Base):
+    """Dólar BNA divisa por fecha publicada. Con él se convierte cada cotización."""
+
+    __tablename__ = "dolar"
+
+    fecha: Mapped[date] = mapped_column(Date, primary_key=True)
+    compra: Mapped[float | None] = mapped_column(Numeric(12, 4))
+    venta: Mapped[float] = mapped_column(Numeric(12, 4))
+    fuente: Mapped[str] = mapped_column(String(20), default="bna", server_default="bna")  # bna | manual
+    leido_en: Mapped[datetime | None] = mapped_column(DateTime)

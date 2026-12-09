@@ -17,9 +17,9 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
-from . import auth, config, correo, monitor
+from . import auth, config, correo, dolar, monitor
 from .db import Base, engine, get_session, migrar
 from .evolution import extraer_mensajes
 from .ingesta import generar_cotizaciones, guardar_mensaje, reprocesar
@@ -36,9 +36,11 @@ async def ciclo_de_vida(_app):
     tarea = asyncio.create_task(monitor.bucle()) if config.EVOLUTION_API_KEY else None
     if tarea is None:
         log.warning("monitor: EVOLUTION_API_KEY vacío, el control de WhatsApp queda apagado")
+    tarea_dolar = asyncio.create_task(dolar.bucle()) if config.DOLAR_ACTIVO else None
     yield
-    if tarea:
-        tarea.cancel()
+    for t in (tarea, tarea_dolar):
+        if t:
+            t.cancel()
 
 
 app = FastAPI(title="Rivara Info Mercado", lifespan=ciclo_de_vida)
@@ -163,7 +165,11 @@ def _consulta(grano, destino, corredor, moneda, desde, hasta, texto, ultimas, mo
     return q
 
 
-def _fila(c: Cotizacion, incluir_mensaje: bool = True) -> dict:
+def _redondeo(v: float, moneda: str) -> float:
+    return round(v, 0 if moneda == "ARS" else 2)
+
+
+def _fila(c: Cotizacion, incluir_mensaje: bool = True, conv: dolar.Conversor | None = None) -> dict:
     d = {
         "id": c.id,
         "fecha": c.fecha.isoformat(sep=" ", timespec="minutes"),
@@ -187,6 +193,18 @@ def _fila(c: Cotizacion, incluir_mensaje: bool = True) -> dict:
         "referencia": c.referencia,
         "fijacion": c.fijacion,
     }
+    # Equivalente en la otra moneda con el dólar BNA divisa venta de su fecha.
+    d.update(tipo_cambio=None, tipo_cambio_fecha=None, equivalente=None,
+             equivalente_hasta=None, equivalente_moneda=None)
+    if d["precio"] is not None and c.moneda in ("USD", "ARS"):
+        tc = (conv or dolar.Conversor(object_session(c))).para(c.fecha)
+        if tc:
+            fecha_tc, valor = tc
+            otra = "ARS" if c.moneda == "USD" else "USD"
+            pasar = (lambda v: v * valor) if c.moneda == "USD" else (lambda v: v / valor)
+            d.update(tipo_cambio=valor, tipo_cambio_fecha=fecha_tc.isoformat(), equivalente_moneda=otra,
+                     equivalente=_redondeo(pasar(d["precio"]), otra),
+                     equivalente_hasta=_redondeo(pasar(d["precio_hasta"]), otra) if d["precio_hasta"] else None)
     if incluir_mensaje:
         d["mensaje_original"] = c.mensaje.texto
     return d
@@ -204,14 +222,15 @@ def listar_cotizaciones(
     filas = s.scalars(
         consulta.order_by(Cotizacion.fecha.desc(), Cotizacion.id).limit(min(limit, 1000)).offset(offset)
     ).all()
-    return {"total": total, "items": [_fila(c) for c in filas]}
+    conv = dolar.Conversor(s)
+    return {"total": total, "items": [_fila(c, conv=conv) for c in filas]}
 
 
 def _celda_csv(campo: str, valor):
     """Una celda por línea: Excel agranda la fila entera si el texto trae saltos."""
     if valor is None:
         return ""
-    if campo in ("precio", "precio_hasta", "prima"):
+    if campo in ("precio", "precio_hasta", "prima", "dolar_bna", "precio_ars", "precio_usd"):
         return str(valor).replace(".", ",")
     if isinstance(valor, str):
         lineas = [l.strip() for l in valor.splitlines() if l.strip()]
@@ -230,11 +249,15 @@ def exportar_csv(
     buf.write("﻿")  # BOM para que Excel abra bien los acentos
     w = csv.writer(buf, delimiter=";")
     cols = ["fecha", "corredor", "grano", "destino", "modalidad", "precio", "precio_hasta", "moneda",
-            "prima", "prima_unidad", "referencia", "fijacion", "plazo_pago",
+            "dolar_bna", "precio_ars", "precio_usd", "prima", "prima_unidad", "referencia", "fijacion", "plazo_pago",
             "entrega", "cosecha", "calidad", "observaciones", "linea_original", "mensaje_original"]
     w.writerow(cols)
+    conv = dolar.Conversor(s)
     for c in s.scalars(consulta.limit(100_000)):
-        d = _fila(c)
+        d = _fila(c, conv=conv)
+        d["dolar_bna"] = d["tipo_cambio"]
+        d["precio_ars"] = d["precio"] if d["moneda"] == "ARS" else d["equivalente"]
+        d["precio_usd"] = d["precio"] if d["moneda"] == "USD" else d["equivalente"]
         w.writerow([_celda_csv(k, d[k]) for k in cols])
     nombre = f"cotizaciones_{date.today():%Y%m%d}.csv"
     return StreamingResponse(
@@ -312,7 +335,8 @@ def alertas(s: Session = Depends(get_session)):
     ultimos = s.scalars(select(Mensaje).where(_PENDIENTE).order_by(Mensaje.fecha.desc()).limit(5)).all()
     wa = monitor.estado(s)
     return {"pendientes": total, "items": [_mensaje(m) for m in ultimos],
-            "whatsapp": {k: wa[k] for k in ("activo", "estado", "detalle", "caido_desde")}}
+            "whatsapp": {k: wa[k] for k in ("activo", "estado", "detalle", "caido_desde")},
+            "dolar": dolar.estado(s)}
 
 
 @app.post("/api/mensajes/{mensaje_id}/revisado", dependencies=[usuario_requerido])
@@ -340,7 +364,7 @@ def ver_mensaje(mensaje_id: int, s: Session = Depends(get_session)):
     return {
         "id": m.id, "fecha": m.fecha.isoformat(sep=" ", timespec="minutes"), "corredor": m.corredor,
         "texto": m.texto, "tipo": m.tipo, "eliminado": m.eliminado, "editado": m.editado,
-        "cotizaciones": [_fila(c, False) for c in m.cotizaciones],
+        "cotizaciones": [_fila(c, False, dolar.Conversor(s)) for c in m.cotizaciones],
     }
 
 
@@ -524,7 +548,15 @@ def _configuracion(s: Session) -> dict:
         "horario": f"{config.MONITOR_HORA_DESDE:02d}:00 a {config.MONITOR_HORA_HASTA:02d}:00",
         "instancia": config.EVOLUTION_INSTANCIA,
         "whatsapp": monitor.estado(s),
+        "dolar": dolar.estado(s),
+        "dolar_horario": f"desde las {config.DOLAR_HORA_DESDE:02d}:00 cada {config.DOLAR_INTERVALO_MIN} min, días hábiles",
     }
+
+
+@app.post("/api/dolar/actualizar", dependencies=[admin_requerido])
+def actualizar_dolar(s: Session = Depends(get_session)):
+    """Consulta el BNA ahora, fuera del horario."""
+    return dolar.actualizar(s)
 
 
 @app.get("/api/configuracion", dependencies=[admin_requerido])

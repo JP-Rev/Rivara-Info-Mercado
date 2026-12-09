@@ -79,6 +79,7 @@
         <span><strong class="rv-num" id="c-cot">–</strong><small>Cotizaciones</small></span>
         <span><strong class="rv-num" id="c-corr">–</strong><small>Corredores</small></span>
         <span><strong class="rv-num" id="c-ult">–</strong><small>Último precio</small></span>
+        <span class="im-hero-dolar" id="c-dolar-caja" title="Dólar BNA divisa, venta"><strong class="rv-num" id="c-dolar">–</strong><small id="c-dolar-meta">Dólar BNA</small></span>
       </span>
     </section>
 
@@ -223,6 +224,17 @@
           <div class="im-acciones"><button type="button" class="rv-btn rv-btn--secundario" id="cfg-controlar">Comprobar ahora</button></div>
         </div>
 
+        <div class="rv-card im-form">
+          <div class="im-cfg-cab">
+            <h3>Dólar BNA divisa (venta)</h3>
+            <span class="rv-chip" id="cfg-dolar-chip">…</span>
+          </div>
+          <p class="im-cfg-detalle rv-num" id="cfg-dolar-valor"></p>
+          <p class="rv-meta rv-num" id="cfg-dolar-meta"></p>
+          <p class="rv-meta">Con este valor se pasa cada precio a la otra moneda, usando el dólar de <strong>la fecha de la cotización</strong> (o el último publicado antes). Las cotizaciones anteriores al primer valor guardado quedan sin convertir.</p>
+          <div class="im-acciones"><button type="button" class="rv-btn rv-btn--secundario" id="cfg-dolar-act">Consultar el BNA ahora</button></div>
+        </div>
+
         <form class="rv-card im-form" id="f-cfg">
           <h3>Avisos por mail</h3>
           <p class="rv-meta">La conexión se controla <strong>una vez por hora, de 5 a 21 h</strong>. Si se cae, se confirma a los 5 minutos y se manda un mail; otro <strong>cuando vuelve</strong>. Además, un informe periódico con el estado, esté conectado o no.</p>
@@ -320,6 +332,7 @@ let offset = 0, offsetInf = 0, yo = null, claveDe = null, totalCot = 0;
 const esc = (s) => (s ?? "").toString().replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nada = '<span class="im-nada">—</span>';
 const num = (v, dec = 0) => v.toLocaleString("es-AR", { maximumFractionDigits: dec });
+const num2 = (v) => v.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // "2026-12-03 10:20" → "03/12/26 10:20"
 const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const fechaCorta = (f) => f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(2, 4)} ${f.slice(11)}` : "";
@@ -421,7 +434,13 @@ function precioHtml(c) {
   }
   const dec = c.moneda === "USD" ? 2 : 0;
   const hasta = c.precio_hasta ? " – " + num(c.precio_hasta, dec) : "";
-  return `<small>${c.moneda === "ARS" ? "$" : "USD"}</small>${num(c.precio, dec)}${hasta}`;
+  let equiv = "";
+  if (c.equivalente != null) {
+    const ars = c.equivalente_moneda === "ARS", f = (v) => ars ? num(v) : num2(v);
+    const eh = c.equivalente_hasta ? " – " + f(c.equivalente_hasta) : "";
+    equiv = `<span class="im-equiv" title="Dólar BNA divisa venta del ${esc(fechaCorta(c.tipo_cambio_fecha).slice(0, 8))}: $ ${num2(c.tipo_cambio)}">≈ ${ars ? "$" : "USD"} ${f(c.equivalente)}${eh}</span>`;
+  }
+  return `<small>${c.moneda === "ARS" ? "$" : "USD"}</small>${num(c.precio, dec)}${hasta}${equiv}`;
 }
 
 async function cargarCotizaciones() {
@@ -570,6 +589,7 @@ async function consultarAlertas() {
   try { d = await api("/api/alertas"); } catch { return; }
   pendientesActuales = d.items;
   pintarWhatsapp(d.whatsapp);
+  pintarDolar(d.dolar);
   const n = d.pendientes;
   $("#conteo-alertas").textContent = n > 99 ? "99+" : n;
   $("#conteo-alertas").classList.toggle("oculto", !n);
@@ -751,6 +771,43 @@ function pintarWhatsapp(wa) {
   if (caido) $("#wa-caido").innerHTML = `<strong>WhatsApp desconectado desde ${esc(fechaHora(wa.caido_desde))}.</strong> No están entrando los mensajes de los corredores. ${esc(wa.detalle || "")}`;
 }
 
+// ---- Dólar BNA: a la vista en la banda superior ----
+const diaMes = (iso) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "";
+function pintarDolar(dl) {
+  if (!dl) return;
+  $("#c-dolar").textContent = dl.venta != null ? "$ " + num2(dl.venta) : "–";
+  const hora = dl.leido_en ? dl.leido_en.slice(11, 16) : "";
+  $("#c-dolar-meta").textContent = dl.venta != null ? `Dólar BNA · ${diaMes(dl.fecha)}${hora ? " " + hora : ""}` : "Dólar BNA";
+  $("#c-dolar-caja").title = dl.venta != null
+    ? `Dólar BNA divisa venta del ${diaMes(dl.fecha)}, leído ${fechaHora(dl.leido_en)}.` + (dl.es_de_hoy ? "" : " Todavía no se publicó el de hoy (se consulta desde las 14 h).") + (dl.error ? ` Último error: ${dl.error}` : "")
+    : "Todavía no se leyó el dólar del BNA.";
+}
+function pintarDolarCfg(c) {
+  const dl = c.dolar;
+  const chip = $("#cfg-dolar-chip");
+  const [texto, clase] = dl.error && !dl.es_de_hoy ? ["Con error", "im-chip-caido"]
+    : dl.es_de_hoy ? ["Al día", "rv-chip--tint"] : dl.venta != null ? ["Esperando el de hoy", "rv-chip--neutro"] : ["Sin datos", "rv-chip--neutro"];
+  chip.textContent = texto; chip.className = `rv-chip ${clase}`;
+  $("#cfg-dolar-valor").textContent = dl.venta != null
+    ? `$ ${num2(dl.venta)} del ${diaMes(dl.fecha)}${dl.compra != null ? ` (compra $ ${num2(dl.compra)})` : ""}` : "Todavía no se leyó ningún valor.";
+  const partes = [];
+  if (dl.leido_en) partes.push(`Leído: ${fechaHora(dl.leido_en)}`);
+  if (dl.ultimo_control) partes.push(`última consulta: ${fechaHora(dl.ultimo_control)}`);
+  partes.push(`se consulta ${c.dolar_horario}`);
+  if (dl.error) partes.push(`último error: ${dl.error}`);
+  $("#cfg-dolar-meta").textContent = partes.join(" · ");
+  pintarDolar(dl);
+}
+$("#cfg-dolar-act").onclick = async () => {
+  const b = $("#cfg-dolar-act"); b.disabled = true;
+  try {
+    const dl = await api("/api/dolar/actualizar", { method: "POST" });
+    avisar(dl.error ? `No se pudo leer el BNA: ${dl.error}` : `Dólar BNA divisa: $ ${num2(dl.venta)} del ${diaMes(dl.fecha)}.`);
+    await cargarConfiguracion();
+    if (!dl.error) refrescar();
+  } catch (e) { fallo(e); } finally { b.disabled = false; }
+};
+
 // ---- Configuración (admin) ----
 function pintarConfiguracion(c) {
   const wa = c.whatsapp;
@@ -771,6 +828,7 @@ function pintarConfiguracion(c) {
   $("#cfg-sin-correo").classList.toggle("oculto", c.correo_configurado);
   $("#cfg-probar").disabled = !c.correo_configurado;
   pintarWhatsapp(wa);
+  pintarDolarCfg(c);
 }
 async function cargarConfiguracion() {
   let c;

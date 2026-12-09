@@ -40,6 +40,14 @@ MONITOR_HORA_HASTA = int(os.getenv("MONITOR_HORA_HASTA", "21"))  # 21:00
 MONITOR_REINTENTO_SEG = max(30, int(os.getenv("MONITOR_REINTENTO_SEG", "300")))
 MONITOR_FALLOS_PARA_AVISAR = max(1, int(os.getenv("MONITOR_FALLOS_PARA_AVISAR", "2")))
 
+# --- Dólar BNA divisa (venta), para convertir USD <-> pesos ------------------
+# Se consulta desde DOLAR_HORA_DESDE cada DOLAR_INTERVALO_MIN hasta que el BNA
+# publique la fecha del día. DOLAR_ACTIVO=false lo apaga (por ejemplo en tests).
+DOLAR_ACTIVO = _bool("DOLAR_ACTIVO", True)
+DOLAR_URL = os.getenv("DOLAR_URL", "https://www.bna.com.ar/Personas")
+DOLAR_HORA_DESDE = int(os.getenv("DOLAR_HORA_DESDE", "14"))
+DOLAR_INTERVALO_MIN = max(5, int(os.getenv("DOLAR_INTERVALO_MIN", "30")))
+
 # --- Correo: sale por el relay "notificador" de Rivara-Infraestructura ------
 # Sin usuario ni clave: el relay tiene la única copia de la credencial.
 SMTP_HOST = os.getenv("SMTP_HOST", "")
