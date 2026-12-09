@@ -9,3 +9,4 @@ __pycache__/
 *.txt
 !requirements*.txt
 evolution/.env
+!app/static/fonts/OFL-Archivo.txt

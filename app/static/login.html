@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ingresar · Info Mercado</title>
+<link rel="icon" href="/static/logo-rivara.png">
+<meta name="theme-color" content="#3c5a32">
+<!-- Base visual: copia sin editar de Rivara-Intranet/src/rivara-ui.css -->
+<link rel="stylesheet" href="/static/rivara-ui.css">
+<link rel="stylesheet" href="/static/infomercado.css">
+</head>
+<body>
+<div class="lg">
+  <aside class="lg-marca">
+    <span class="lg-disco"><img src="/static/logo-rivara.png" alt="Compañía Agrícola Rivara"></span>
+    <div class="lg-discurso">
+      <h2>Los precios de los corredores, ordenados en un solo lugar.</h2>
+      <p>Grano, destino, precio, plazo de pago y entrega de cada mensaje de WhatsApp, con el original siempre a mano.</p>
+    </div>
+    <div class="lg-pie">Rivara · Info Mercado</div>
+  </aside>
+
+  <main class="lg-panel">
+    <form class="lg-form" id="form" novalidate>
+      <div class="lg-titulo">
+        <span class="rv-eyebrow">Info Mercado</span>
+        <h1>Iniciar sesión</h1>
+      </div>
+
+      <div class="rv-campo">
+        <label for="usuario">Usuario</label>
+        <input class="rv-input" id="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+      </div>
+
+      <div class="rv-campo">
+        <label for="clave">Contraseña</label>
+        <div class="lg-clave">
+          <input class="rv-input" id="clave" type="password" autocomplete="current-password" required>
+          <button type="button" class="rv-btn rv-btn--fantasma lg-mostrar" id="mostrar" aria-label="Mostrar contraseña">Mostrar</button>
+        </div>
+      </div>
+
+      <label class="im-check"><input type="checkbox" id="recordar" checked> Mantener sesión en este equipo</label>
+
+      <p class="rv-nota rv-nota--error oculto" id="error" role="alert"></p>
+
+      <button type="submit" class="rv-btn rv-btn--primario lg-entrar" id="entrar">Entrar</button>
+
+      <p class="lg-legal">Esta app tiene usuarios propios, distintos de los del portal. Si no tenés uno, pedíselo a un administrador de Info Mercado.</p>
+    </form>
+  </main>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+
+$("#mostrar").onclick = () => {
+  const ver = $("#clave").type === "password";
+  $("#clave").type = ver ? "text" : "password";
+  $("#mostrar").textContent = ver ? "Ocultar" : "Mostrar";
+  $("#mostrar").setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña");
+};
+
+$("#form").onsubmit = async (e) => {
+  e.preventDefault();
+  const error = $("#error");
+  error.classList.add("oculto");
+  if (!$("#usuario").value.trim() || !$("#clave").value) {
+    error.textContent = "Completá el usuario y la contraseña.";
+    error.classList.remove("oculto");
+    return;
+  }
+  $("#entrar").disabled = true;
+  $("#entrar").textContent = "Verificando…";
+  try {
+    const r = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ usuario: $("#usuario").value, clave: $("#clave").value, recordar: $("#recordar").checked }),
+    });
+    if (r.ok) { location.replace("/"); return; }
+    const d = await r.json().catch(() => ({}));
+    error.textContent = d.detail || "No se pudo iniciar sesión.";
+  } catch {
+    error.textContent = "No hay conexión con el servidor. Probá de nuevo en un momento.";
+  }
+  error.classList.remove("oculto");
+  $("#clave").value = "";
+  $("#clave").focus();
+  $("#entrar").disabled = false;
+  $("#entrar").textContent = "Entrar";
+};
+</script>
+</body>
+</html>

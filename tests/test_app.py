@@ -2,10 +2,20 @@ from datetime import datetime
 
 from fastapi.testclient import TestClient
 
+from app.auth import hashear_clave
+from app.db import SessionLocal
 from app.main import app
+from app.models import Usuario
 from app.whatsapp_export import leer_export
 
+with SessionLocal() as _s:
+    _s.add(Usuario(usuario="admin", nombre="Admin", clave_hash=hashear_clave("clave-admin-1"), es_admin=True))
+    _s.add(Usuario(usuario="lector", clave_hash=hashear_clave("clave-lector-1")))
+    _s.commit()
+
+anonimo = TestClient(app)
 cliente = TestClient(app)
+assert cliente.post("/api/login", json={"usuario": "Admin ", "clave": "clave-admin-1"}).status_code == 200
 
 
 def payload(texto, jid="5491100000000@s.whatsapp.net", wa_id="ABC1", from_me=False):
@@ -88,3 +98,65 @@ def test_health_y_estaticos():
     assert cliente.get("/api/health").json() == {"ok": True}
     assert cliente.get("/static/rivara-ui.css").status_code == 200
     assert "rivara-ui.css" in cliente.get("/").text
+
+
+def test_sin_sesion_no_hay_datos():
+    assert anonimo.get("/api/cotizaciones").status_code == 401
+    r = anonimo.get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login"
+    assert anonimo.get("/login").status_code == 200
+    assert anonimo.get("/api/health").json() == {"ok": True}
+    assert anonimo.get("/static/fonts/archivo-latin-400-normal.woff2").status_code == 200
+
+
+def test_login_incorrecto_y_logout():
+    c = TestClient(app)
+    r = c.post("/api/login", json={"usuario": "admin", "clave": "mal"})
+    assert r.status_code == 401 and "incorrectos" in r.json()["detail"]
+    assert c.post("/api/login", json={"usuario": "nadie", "clave": "x"}).status_code == 401
+    assert c.post("/api/login", json={"usuario": "lector", "clave": "clave-lector-1"}).status_code == 200
+    assert c.get("/api/yo").json()["usuario"] == "lector"
+    c.post("/api/logout")
+    assert c.get("/api/yo").status_code == 401
+
+
+def test_permisos_lector():
+    c = TestClient(app)
+    c.post("/api/login", json={"usuario": "lector", "clave": "clave-lector-1"})
+    assert c.get("/api/cotizaciones").status_code == 200
+    assert c.post("/api/reprocesar").status_code == 403
+    assert c.get("/api/usuarios").status_code == 403
+    assert c.post("/api/importar", files={"archivo": ("a.txt", b"", "text/plain")}).status_code == 403
+
+
+def test_origen_ajeno_rechazado():
+    r = cliente.post("/api/reprocesar", headers={"Origin": "http://192.168.0.200:1003"})
+    assert r.status_code == 403
+    assert cliente.post("/api/reprocesar", headers={"Origin": "http://testserver"}).status_code == 200
+
+
+def test_gestion_de_usuarios_y_claves():
+    r = cliente.post("/api/usuarios", json={"usuario": "Nuevo", "clave": "corta"})
+    assert r.status_code == 400
+    u = cliente.post("/api/usuarios", json={"usuario": "Nuevo", "nombre": "N", "clave": "clave-nueva-123"}).json()
+    assert u["usuario"] == "nuevo" and u["es_admin"] is False
+    assert cliente.post("/api/usuarios", json={"usuario": "nuevo", "clave": "clave-nueva-123"}).status_code == 400
+
+    c = TestClient(app)
+    c.post("/api/login", json={"usuario": "nuevo", "clave": "clave-nueva-123"})
+    assert c.get("/api/yo").status_code == 200
+    # el admin le cambia la clave: la sesión abierta se cierra
+    cliente.patch(f"/api/usuarios/{u['id']}", json={"clave": "otra-clave-456"})
+    assert c.get("/api/yo").status_code == 401
+    c.post("/api/login", json={"usuario": "nuevo", "clave": "otra-clave-456"})
+    # cambia la propia: sigue adentro
+    assert c.post("/api/yo/clave", json={"actual": "mal", "nueva": "tercera-clave-789"}).status_code == 400
+    assert c.post("/api/yo/clave", json={"actual": "otra-clave-456", "nueva": "tercera-clave-789"}).status_code == 200
+    assert c.get("/api/yo").status_code == 200
+    # desactivado: afuera
+    cliente.patch(f"/api/usuarios/{u['id']}", json={"activo": False})
+    assert c.get("/api/yo").status_code == 401
+    assert c.post("/api/login", json={"usuario": "nuevo", "clave": "tercera-clave-789"}).status_code == 401
+
+    yo = cliente.get("/api/yo").json()
+    assert cliente.patch(f"/api/usuarios/{yo['id']}", json={"es_admin": False}).status_code == 400

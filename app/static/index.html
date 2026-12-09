@@ -6,146 +6,266 @@
 <title>Info Mercado</title>
 <link rel="icon" href="/static/logo-rivara.png">
 <meta name="theme-color" content="#3c5a32">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:wght@400;600;700&family=Zilla+Slab:wght@500;600&display=swap" rel="stylesheet">
-<!-- Base visual compartida de Rivara (copia sin editar de Rivara-Infraestructura/ui/rivara-ui.css).
-     Tema claro únicamente: la base no define tema oscuro y ninguna app inventa el suyo. -->
+<!-- Base visual: copia sin editar de Rivara-Intranet/src/rivara-ui.css.
+     infomercado.css solo agrega disposición (la del portal) y Archivo empaquetada. -->
 <link rel="stylesheet" href="/static/rivara-ui.css">
-<style>
-  /* Estilos propios de Info Mercado, solo con los tokens de la base. */
-  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: var(--superficie); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-  .marca { display: flex; align-items: center; gap: 10px; }
-  .logo { width: 40px; height: 40px; border-radius: 50%; background: #fff; border: 1px solid var(--border-tenue); display: grid; place-items: center; overflow: hidden; }
-  .logo img { width: 30px; height: auto; }
-  header h1 { font-size: 20px; margin: 0; color: var(--primary); }
-  nav { display: flex; flex-wrap: wrap; gap: 4px; }
-  nav button { background: none; border: 0; min-height: 36px; padding: 6px 12px; border-radius: 6px; color: var(--text-light); cursor: pointer; }
-  nav button:hover { color: var(--highlight); }
-  nav button.activo { background: var(--verde-claro); color: var(--primary); font-weight: 600; }
-  main { padding: 16px; max-width: 1500px; width: 100%; margin: 0 auto; }
-  .filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 12px; }
-  .filtros label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-tenue); font-family: var(--mono); letter-spacing: .04em; }
-  input, select, button.btn { font: 14px/1.4 var(--sans); letter-spacing: 0; min-height: 36px; padding: 6px 8px; border: 1px solid var(--border-fuerte); border-radius: 6px; background: var(--campo); color: var(--text); max-width: 100%; }
-  input:focus, select:focus { outline: 2px solid var(--secondary); outline-offset: 1px; background: var(--superficie); }
-  button.btn { cursor: pointer; background: var(--superficie); }
-  button.btn:hover { border-color: var(--primary); }
-  button.btn.primario { background: var(--primary); color: #fff; border-color: var(--primary); }
-  button.btn:disabled { opacity: .45; cursor: default; }
-  .panel { background: var(--superficie); border: 1px solid var(--border); border-radius: 8px; overflow: auto; box-shadow: var(--shadow); }
-  table { border-collapse: collapse; width: 100%; font-size: 14px; }
-  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border-tenue); vertical-align: top; }
-  th { position: sticky; top: 0; background: var(--bg-alt); white-space: nowrap; font-family: var(--mono); font-size: 11.5px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--text-tenue); }
-  tbody tr.dato { cursor: pointer; }
-  tbody tr.dato:hover { background: var(--bg-alt); }
-  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 700; }
-  .USD { color: var(--primary); } .ARS { color: var(--accent); }
-  .muted { color: var(--text-apagado); }
-  .chip { display: inline-block; padding: 1px 8px; border-radius: 10px; background: var(--verde-claro); border: 1px solid var(--verde-borde); color: var(--primary); font-size: 12px; }
-  pre.original { white-space: pre-wrap; word-break: break-word; margin: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border-tenue); border-radius: 6px; font: 13px/1.45 var(--mono); color: var(--text); }
-  tr.detalle td { background: var(--bg-alt); }
-  .pie { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; color: var(--text-light); font-size: 14px; }
-  .oculto { display: none !important; }
-  .tarjeta { background: var(--superficie); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
-  .tarjeta .meta { color: var(--text-tenue); font-size: 12px; margin-bottom: 6px; font-family: var(--mono); }
-  .form { display: grid; gap: 10px; max-width: 560px; }
-  .form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--text-light); }
-  .intro { margin: 0 0 12px; max-width: 75ch; }
-  .vacio { padding: 28px 16px; text-align: center; color: var(--text-light); }
-  @media (max-width: 700px) { .ocultar-movil { display: none; } .filtros label { flex: 1 1 140px; } }
-</style>
+<link rel="stylesheet" href="/static/infomercado.css">
+<script src="/static/iconos.js"></script>
 </head>
 <body>
-<header>
-  <div class="marca">
-    <span class="logo"><img src="/static/logo-rivara.png" alt="Rivara"></span>
-    <h1>Info Mercado</h1>
+<div class="pt" id="pt">
+  <button type="button" class="pt-velo oculto" id="velo" aria-label="Cerrar menú"></button>
+
+  <aside class="pt-lateral" id="menu-lateral">
+    <button type="button" class="pt-cerrar-menu" id="cerrar-menu" aria-label="Cerrar menú"><span data-icono="cerrar"></span></button>
+
+    <button type="button" class="rv-card pt-perfil" id="perfil" title="Cambiar mi contraseña">
+      <span class="rv-disco rv-disco--sm"><span data-icono="perfil"></span></span>
+      <span class="pt-perfil-texto"><strong id="perfil-nombre">…</strong><small id="perfil-rol">Mi perfil</small></span>
+    </button>
+
+    <nav class="rv-nav" id="nav">
+      <button type="button" class="rv-nav-item rv-nav-item--activo" data-vista="cotizaciones">
+        <span data-icono="grafico" data-tamano="21"></span><span class="pt-nav-label">Cotizaciones</span>
+      </button>
+      <button type="button" class="rv-nav-item" data-vista="informativos">
+        <span data-icono="documento" data-tamano="21"></span><span class="pt-nav-label">Mensajes sin precios</span>
+      </button>
+      <button type="button" class="rv-nav-item solo-admin oculto" data-vista="fuentes">
+        <span data-icono="personas" data-tamano="21"></span><span class="pt-nav-label">Fuentes</span>
+        <span class="rv-nav-conteo" id="conteo-fuentes"></span>
+      </button>
+      <button type="button" class="rv-nav-item solo-admin oculto" data-vista="importar">
+        <span data-icono="carpeta" data-tamano="21"></span><span class="pt-nav-label">Importar chat</span>
+      </button>
+      <button type="button" class="rv-nav-item solo-admin oculto" data-vista="usuarios">
+        <span data-icono="llave" data-tamano="21"></span><span class="pt-nav-label">Usuarios</span>
+      </button>
+    </nav>
+
+    <div class="rv-card pt-soporte">
+      <span class="pt-soporte-titulo"><span data-icono="info" data-tamano="18"></span>Rivara · Info Mercado</span>
+      <a class="rv-btn rv-btn--secundario" id="volver-portal" href="/"><span data-icono="casa" data-tamano="17"></span>Volver al portal</a>
+    </div>
+  </aside>
+
+  <div class="pt-principal">
+    <header class="pt-barra">
+      <button type="button" class="pt-hamburguesa" id="hamburguesa" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-lateral">
+        <span data-icono="menu" data-tamano="22"></span>
+      </button>
+      <label class="rv-buscador">
+        <span data-icono="lupa" data-tamano="18"></span>
+        <input id="buscador" placeholder="Buscar en las líneas: entrega, calidad, lugar…" aria-label="Buscar cotizaciones">
+      </label>
+      <div class="pt-barra-acciones">
+        <span class="rv-chip rv-chip--neutro rv-num pt-fecha" id="fecha"></span>
+        <button type="button" class="rv-btn rv-btn--primario" id="salir"><span data-icono="salir" data-tamano="17"></span>Cerrar sesión</button>
+      </div>
+    </header>
+
+    <section class="rv-hero pt-hero">
+      <span class="pt-hero-logo"><img src="/static/logo-rivara.png" alt="Rivara"></span>
+      <span class="pt-hero-texto">
+        <strong>Info Mercado</strong>
+        <small>Precios de los corredores, ordenados desde WhatsApp.</small>
+      </span>
+      <span class="pt-hero-cifras">
+        <span><strong class="rv-num" id="c-cot">–</strong><small>Cotizaciones</small></span>
+        <span><strong class="rv-num" id="c-corr">–</strong><small>Corredores</small></span>
+        <span><strong class="rv-num" id="c-ult">–</strong><small>Último precio</small></span>
+      </span>
+    </section>
+
+    <main class="pt-columna">
+      <p class="rv-nota im-aviso oculto" id="aviso" role="status"></p>
+
+      <!-- COTIZACIONES -->
+      <section class="pt-columna" data-seccion="cotizaciones">
+        <div class="pt-titulo">
+          <h2>Cotizaciones</h2>
+          <div class="pt-titulo-acciones">
+            <button type="button" class="rv-btn rv-btn--fantasma" id="b-limpiar">Limpiar filtros</button>
+            <button type="button" class="rv-btn rv-btn--secundario" id="b-csv"><span data-icono="planilla" data-tamano="17"></span>Exportar CSV</button>
+          </div>
+        </div>
+
+        <form class="rv-card im-filtros" id="filtros">
+          <div class="rv-campo"><label for="f-grano">Grano</label><select class="rv-select" id="f-grano"><option value="">Todos</option></select></div>
+          <div class="rv-campo"><label for="f-destino">Destino</label><input class="rv-input" id="f-destino" list="l-destinos" placeholder="Contiene…"><datalist id="l-destinos"></datalist></div>
+          <div class="rv-campo"><label for="f-corredor">Corredor</label><select class="rv-select" id="f-corredor"><option value="">Todos</option></select></div>
+          <div class="rv-campo"><label for="f-moneda">Moneda</label><select class="rv-select" id="f-moneda"><option value="">Todas</option><option>USD</option><option>ARS</option></select></div>
+          <div class="rv-campo"><label for="f-desde">Desde</label><input class="rv-input" type="date" id="f-desde"></div>
+          <div class="rv-campo"><label for="f-hasta">Hasta</label><input class="rv-input" type="date" id="f-hasta"></div>
+          <label class="im-check"><input type="checkbox" id="f-ultimas"> Solo la última de cada combinación</label>
+          <div class="im-acciones"><button type="submit" class="rv-btn rv-btn--primario">Buscar</button></div>
+        </form>
+
+        <div class="rv-card im-tabla">
+          <table class="rv-tabla im-cot">
+            <thead><tr>
+              <th>Fecha</th><th>Corredor</th><th>Grano</th><th>Destino</th><th style="text-align:right">Precio</th>
+              <th>Plazo de pago</th><th>Entrega</th><th>Cosecha</th><th>Calidad / tipo</th>
+            </tr></thead>
+            <tbody id="t-cot"></tbody>
+          </table>
+        </div>
+        <div class="im-pie">
+          <span class="rv-meta" id="p-total"></span>
+          <span class="im-acciones">
+            <button type="button" class="rv-btn rv-btn--secundario" id="b-ant">Anteriores</button>
+            <button type="button" class="rv-btn rv-btn--secundario" id="b-sig">Siguientes</button>
+          </span>
+        </div>
+      </section>
+
+      <!-- MENSAJES SIN PRECIOS -->
+      <section class="pt-columna oculto" data-seccion="informativos">
+        <div class="pt-titulo"><h2>Mensajes sin precios</h2></div>
+        <p class="rv-nota rv-nota--info">Mensajes guardados que no generaron cotizaciones: fundamentos, charla, condiciones. Sirven para revisar si se escapó algún precio.</p>
+        <div class="im-lista" id="l-informativos"></div>
+        <div class="im-pie">
+          <span class="rv-meta" id="p-inf"></span>
+          <button type="button" class="rv-btn rv-btn--secundario" id="b-inf-mas">Ver más</button>
+        </div>
+      </section>
+
+      <!-- FUENTES -->
+      <section class="pt-columna oculto" data-seccion="fuentes">
+        <div class="pt-titulo">
+          <h2>Fuentes</h2>
+          <div class="pt-titulo-acciones">
+            <button type="button" class="rv-btn rv-btn--secundario" id="b-reprocesar">Reprocesar todos los mensajes</button>
+          </div>
+        </div>
+        <p class="rv-nota rv-nota--info">Cada chat (privado o grupo) que le escribe al número conectado aparece acá. Solo se guardan los mensajes de las fuentes <strong>activas</strong>. El corredor es el nombre que se ve en la tabla.</p>
+        <div class="rv-card im-tabla">
+          <table class="rv-tabla">
+            <thead><tr><th>Activa</th><th>Corredor</th><th>Nombre en WhatsApp</th><th class="ocultar-movil">Identificador</th><th class="ocultar-movil">Primera vez</th></tr></thead>
+            <tbody id="t-fuentes"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- IMPORTAR -->
+      <section class="pt-columna oculto" data-seccion="importar">
+        <div class="pt-titulo"><h2>Importar chat</h2></div>
+        <form class="rv-card im-form" id="f-importar">
+          <p class="rv-nota rv-nota--info">En WhatsApp abrí el chat, tocá ⋮ › Más › <strong>Exportar chat</strong> › <strong>Sin archivos</strong>. Subí el .txt que genera; si viene en .zip, descomprimilo primero. Importar dos veces el mismo chat no duplica mensajes.</p>
+          <div class="rv-campo"><label for="i-archivo">Archivo .txt</label><input class="rv-input" type="file" id="i-archivo" accept=".txt,text/plain"></div>
+          <div class="im-form-fila">
+            <div class="rv-campo"><label for="i-corredor">Corredor</label><input class="rv-input" id="i-corredor" placeholder="Ej.: JV Agra"><span class="im-ayuda">Vacío: se usa el nombre de cada remitente.</span></div>
+            <div class="rv-campo"><label for="i-excluir">Excluir remitentes</label><input class="rv-input" id="i-excluir" placeholder="Tu nombre, como figura en el chat"><span class="im-ayuda">Separados por coma.</span></div>
+          </div>
+          <div class="im-acciones"><button type="submit" class="rv-btn rv-btn--primario" id="b-importar">Importar</button></div>
+        </form>
+      </section>
+
+      <!-- USUARIOS -->
+      <section class="pt-columna oculto" data-seccion="usuarios">
+        <div class="pt-titulo"><h2>Usuarios</h2></div>
+        <div class="rv-card im-tabla">
+          <table class="rv-tabla">
+            <thead><tr><th>Usuario</th><th>Nombre</th><th>Admin</th><th>Activo</th><th class="ocultar-movil">Último ingreso</th><th></th></tr></thead>
+            <tbody id="t-usuarios"></tbody>
+          </table>
+        </div>
+        <form class="rv-card im-form" id="f-usuario">
+          <h3>Nuevo usuario</h3>
+          <div class="im-form-fila">
+            <div class="rv-campo"><label for="u-usuario">Usuario</label><input class="rv-input" id="u-usuario" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ej.: mgarcia"></div>
+            <div class="rv-campo"><label for="u-nombre">Nombre</label><input class="rv-input" id="u-nombre" autocomplete="off" placeholder="Ej.: María García"></div>
+            <div class="rv-campo"><label for="u-clave">Contraseña inicial</label><input class="rv-input" id="u-clave" type="password" autocomplete="new-password"><span class="im-ayuda">Mínimo 10 caracteres. Pasásela por un medio seguro.</span></div>
+          </div>
+          <label class="im-check"><input type="checkbox" id="u-admin"> Administrador (importa, activa fuentes y gestiona usuarios)</label>
+          <div class="im-acciones"><button type="submit" class="rv-btn rv-btn--primario">Crear usuario</button></div>
+        </form>
+      </section>
+    </main>
   </div>
-  <nav>
-    <button data-tab="cotizaciones" class="activo">Cotizaciones</button>
-    <button data-tab="informativos">Mensajes sin precios</button>
-    <button data-tab="fuentes">Fuentes</button>
-    <button data-tab="importar">Importar</button>
-  </nav>
-</header>
-<main>
-  <!-- COTIZACIONES -->
-  <section id="tab-cotizaciones">
-    <div class="filtros">
-      <label>Grano <select id="f-grano"><option value="">Todos</option></select></label>
-      <label>Destino <input id="f-destino" list="l-destinos" placeholder="contiene..."><datalist id="l-destinos"></datalist></label>
-      <label>Corredor <select id="f-corredor"><option value="">Todos</option></select></label>
-      <label>Moneda <select id="f-moneda"><option value="">Todas</option><option>USD</option><option>ARS</option></select></label>
-      <label>Desde <input type="date" id="f-desde"></label>
-      <label>Hasta <input type="date" id="f-hasta"></label>
-      <label>Texto <input id="f-q" placeholder="entrega, calidad..."></label>
-      <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="f-ultimas"> Solo última por combinación</label>
-      <button class="btn primario" id="b-buscar">Buscar</button>
-      <button class="btn" id="b-csv">Exportar CSV</button>
-    </div>
-    <div class="panel">
-      <table>
-        <thead><tr>
-          <th>Fecha</th><th>Corredor</th><th>Grano</th><th>Destino</th><th>Precio</th>
-          <th>Plazo pago</th><th>Entrega</th><th class="ocultar-movil">Cosecha</th><th class="ocultar-movil">Calidad / tipo</th>
-        </tr></thead>
-        <tbody id="t-cot"></tbody>
-      </table>
-    </div>
-    <div class="pie"><span id="p-total"></span>
-      <span><button class="btn" id="b-ant">◀</button> <button class="btn" id="b-sig">▶</button></span></div>
-  </section>
+</div>
 
-  <!-- INFORMATIVOS -->
-  <section id="tab-informativos" class="oculto">
-    <p class="intro">Mensajes guardados que no generaron cotizaciones (fundamentos, charla, condiciones). Sirven para revisar si el parser se pierde algún precio.</p>
-    <div id="l-informativos"></div>
-    <div class="pie"><span id="p-inf"></span><span><button class="btn" id="b-inf-mas">Ver más</button></span></div>
-  </section>
-
-  <!-- FUENTES -->
-  <section id="tab-fuentes" class="oculto">
-    <p class="intro">Cada chat (privado o grupo) que escribe al número conectado aparece acá. Solo se guardan los mensajes de las fuentes <b>activas</b>. El nombre de corredor es el que se muestra en la tabla.</p>
-    <div class="panel"><table>
-      <thead><tr><th>Activo</th><th>Corredor</th><th>Nombre WhatsApp</th><th>JID</th><th>Visto por primera vez</th></tr></thead>
-      <tbody id="t-fuentes"></tbody>
-    </table></div>
-    <p><button class="btn" id="b-reprocesar">Reprocesar todos los mensajes</button> <span id="r-reprocesar" class="muted"></span></p>
-  </section>
-
-  <!-- IMPORTAR -->
-  <section id="tab-importar" class="oculto">
-    <div class="tarjeta form">
-      <p style="margin:0">Importá el historial desde WhatsApp: abrí el chat → ⋮ → Más → <b>Exportar chat</b> → <b>Sin archivos</b>. Subí el .txt que genera (si viene en .zip, descomprimilo primero).</p>
-      <label>Archivo .txt <input type="file" id="i-archivo" accept=".txt"></label>
-      <label>Corredor (vacío = nombre de cada remitente) <input id="i-corredor"></label>
-      <label>Excluir remitentes (separados por coma; ej. tus propios mensajes) <input id="i-excluir"></label>
-      <button class="btn primario" id="b-importar">Importar</button>
-      <div id="r-importar" class="muted"></div>
+<!-- Diálogo de contraseña: la propia o la de otro usuario (admin) -->
+<div class="rv-capa oculto" id="capa-clave" role="dialog" aria-modal="true" aria-labelledby="d-titulo">
+  <form class="rv-dialogo" id="f-clave">
+    <h3 id="d-titulo">Cambiar mi contraseña</h3>
+    <div class="rv-campo" id="d-actual-campo"><label for="d-actual">Contraseña actual</label><input class="rv-input" id="d-actual" type="password" autocomplete="current-password"></div>
+    <div class="rv-campo"><label for="d-nueva">Contraseña nueva</label><input class="rv-input" id="d-nueva" type="password" autocomplete="new-password"><span class="im-ayuda">Mínimo 10 caracteres.</span></div>
+    <div class="rv-campo"><label for="d-repetir">Repetila</label><input class="rv-input" id="d-repetir" type="password" autocomplete="new-password"></div>
+    <p class="rv-nota rv-nota--error oculto" id="d-error" role="alert"></p>
+    <div class="im-dialogo-acciones">
+      <button type="button" class="rv-btn rv-btn--secundario" id="d-cancelar">Cancelar</button>
+      <button type="submit" class="rv-btn rv-btn--primario">Guardar</button>
     </div>
-  </section>
-</main>
+  </form>
+</div>
 
 <script>
+pintarIconos();
 const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
 const PAGINA = 200;
-let offset = 0, offsetInf = 0;
+let offset = 0, offsetInf = 0, yo = null, claveDe = null, totalCot = 0;
 
-const esc = (s) => (s ?? "").toString().replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const fmt = (v, m) => m === "ARS"
-  ? "$ " + v.toLocaleString("es-AR", { maximumFractionDigits: 0 })
-  : "USD " + v.toLocaleString("es-AR", { maximumFractionDigits: 2 });
+const esc = (s) => (s ?? "").toString().replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nada = '<span class="im-nada">—</span>';
+const num = (v, dec = 0) => v.toLocaleString("es-AR", { maximumFractionDigits: dec });
+// "2026-12-03 10:20" → "03/12/26 10:20"
+const fechaCorta = (f) => f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(2, 4)} ${f.slice(11)}` : "";
 
-async function api(url, opts) {
+async function api(url, opts = {}) {
+  if (opts.json !== undefined) {
+    opts.headers = { "Content-Type": "application/json" };
+    opts.body = JSON.stringify(opts.json);
+  }
   const r = await fetch(url, opts);
-  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  if (r.status === 401) { location.replace("/login"); throw new Error("Iniciá sesión."); }
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
+  }
   return r.json();
 }
 
+let avisoTimer;
+function avisar(texto, tipo = "ok") {
+  const a = $("#aviso");
+  a.className = `rv-nota rv-nota--${tipo} im-aviso`;
+  a.textContent = texto;
+  clearTimeout(avisoTimer);
+  avisoTimer = setTimeout(() => a.classList.add("oculto"), tipo === "error" ? 9000 : 5000);
+}
+const fallo = (e) => avisar(e.message, "error");
+
+// ---- Menú lateral (en pantallas chicas es un panel que se corre) ----
+function menu(abierto) {
+  $("#pt").classList.toggle("pt--menu-abierto", abierto);
+  $("#velo").classList.toggle("oculto", !abierto);
+  $("#hamburguesa").setAttribute("aria-expanded", abierto);
+  document.body.style.overflow = abierto ? "hidden" : "";
+}
+$("#hamburguesa").onclick = () => menu(true);
+$("#cerrar-menu").onclick = $("#velo").onclick = () => menu(false);
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!$("#capa-clave").classList.contains("oculto")) cerrarDialogo(); else menu(false);
+});
+
+function mostrar(vista) {
+  $$("#nav .rv-nav-item").forEach((b) => b.classList.toggle("rv-nav-item--activo", b.dataset.vista === vista));
+  $$("[data-seccion]").forEach((s) => s.classList.toggle("oculto", s.dataset.seccion !== vista));
+  menu(false);
+  if (vista === "informativos") cargarInformativos();
+  if (vista === "fuentes") cargarFuentes();
+  if (vista === "usuarios") cargarUsuarios();
+}
+$$("#nav .rv-nav-item").forEach((b) => b.onclick = () => mostrar(b.dataset.vista));
+
+// ---- Cotizaciones ----
 function params() {
   const p = new URLSearchParams();
   for (const [k, id] of [["grano", "f-grano"], ["destino", "f-destino"], ["corredor", "f-corredor"],
-    ["moneda", "f-moneda"], ["desde", "f-desde"], ["hasta", "f-hasta"], ["q", "f-q"]]) {
+    ["moneda", "f-moneda"], ["desde", "f-desde"], ["hasta", "f-hasta"], ["q", "buscador"]]) {
     const v = $("#" + id).value.trim(); if (v) p.set(k, v);
   }
   if ($("#f-ultimas").checked) p.set("ultimas", "true");
@@ -154,95 +274,229 @@ function params() {
 
 async function cargarOpciones() {
   const o = await api("/api/opciones");
-  for (const g of o.granos) $("#f-grano").insertAdjacentHTML("beforeend", `<option>${esc(g)}</option>`);
-  for (const c of o.corredores) $("#f-corredor").insertAdjacentHTML("beforeend", `<option>${esc(c)}</option>`);
+  const opts = (lista) => lista.map((v) => `<option>${esc(v)}</option>`).join("");
+  const g = $("#f-grano").value, c = $("#f-corredor").value;
+  $("#f-grano").innerHTML = '<option value="">Todos</option>' + opts(o.granos);
+  $("#f-corredor").innerHTML = '<option value="">Todos</option>' + opts(o.corredores);
+  $("#f-grano").value = g; $("#f-corredor").value = c;
   $("#l-destinos").innerHTML = o.destinos.map((d) => `<option value="${esc(d)}">`).join("");
+}
+
+async function cargarResumen() {
+  const r = await api("/api/resumen");
+  totalCot = r.cotizaciones;
+  $("#c-cot").textContent = num(r.cotizaciones);
+  $("#c-corr").textContent = num(r.corredores);
+  $("#c-ult").textContent = r.ultimo_mensaje ? fechaCorta(r.ultimo_mensaje).slice(0, 5) : "–";
+}
+
+function precioHtml(c) {
+  const dec = c.moneda === "USD" ? 2 : 0;
+  const hasta = c.precio_hasta ? " – " + num(c.precio_hasta, dec) : "";
+  return `<small>${c.moneda === "ARS" ? "$" : "USD"}</small>${num(c.precio, dec)}${hasta}`;
 }
 
 async function cargarCotizaciones() {
   const p = params(); p.set("limit", PAGINA); p.set("offset", offset);
-  const d = await api("/api/cotizaciones?" + p);
-  const tb = $("#t-cot"); tb.innerHTML = "";
+  const tb = $("#t-cot");
+  let d;
+  try { d = await api("/api/cotizaciones?" + p); } catch (e) { return fallo(e); }
+  tb.innerHTML = "";
   if (!d.items.length) {
-    tb.innerHTML = `<tr><td colspan="9" class="vacio">No hay cotizaciones con estos filtros. Probá ampliar las fechas o
-      sacar filtros. Si todavía no cargaste nada, activá un corredor en <b>Fuentes</b> o subí un chat en <b>Importar</b>.</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="9" class="pt-vacio">${totalCot
+      ? "No hay cotizaciones con estos filtros. Ampliá las fechas o tocá «Limpiar filtros»."
+      : "Todavía no hay cotizaciones. Subí un chat en <strong>Importar chat</strong> o activá un corredor en <strong>Fuentes</strong>."}</td></tr>`;
   }
   for (const c of d.items) {
-    const precio = fmt(c.precio, c.moneda) + (c.precio_hasta ? " / " + c.precio_hasta.toLocaleString("es-AR") : "");
-    const tr = document.createElement("tr"); tr.className = "dato";
-    tr.innerHTML = `<td class="muted">${esc(c.fecha)}</td><td>${esc(c.corredor)}</td><td>${esc(c.grano)}</td>
-      <td>${esc(c.destino) || '<span class="muted">—</span>'}</td><td class="num ${c.moneda}">${esc(precio)}</td>
-      <td>${esc(c.plazo_pago) || '<span class="muted">—</span>'}</td><td>${esc(c.entrega) || '<span class="muted">—</span>'}</td>
-      <td class="ocultar-movil">${c.cosecha ? `<span class="chip">${esc(c.cosecha)}</span>` : ""}</td>
-      <td class="ocultar-movil">${esc(c.calidad)}</td>`;
-    const det = document.createElement("tr"); det.className = "detalle oculto";
-    det.innerHTML = `<td colspan="9"><div class="muted" style="margin-bottom:4px">Línea: <b>${esc(c.linea_original)}</b>${c.observaciones ? " · Obs: " + esc(c.observaciones) : ""}</div>
-      <pre class="original">${esc(c.mensaje_original)}</pre></td>`;
-    tr.onclick = () => det.classList.toggle("oculto");
+    const tr = document.createElement("tr");
+    tr.className = "im-dato";
+    tr.tabIndex = 0;
+    tr.innerHTML = `<td class="im-fecha rv-num c-fecha">${esc(fechaCorta(c.fecha))}</td>
+      <td class="c-corr">${esc(c.corredor) || nada}</td><td class="c-grano">${esc(c.grano) || nada}</td>
+      <td class="c-dest">${esc(c.destino) || nada}</td>
+      <td class="im-precio rv-num c-precio">${precioHtml(c)}</td>
+      <td class="c-plazo" data-l="Pago">${esc(c.plazo_pago) || nada}</td><td class="c-entrega" data-l="Entrega">${esc(c.entrega) || nada}</td>
+      <td class="c-cosecha">${c.cosecha ? `<span class="rv-chip rv-chip--tint">${esc(c.cosecha)}</span>` : ""}</td>
+      <td class="c-calidad">${esc(c.calidad)}</td>`;
+    const det = document.createElement("tr");
+    det.className = "im-detalle oculto";
+    det.innerHTML = `<td colspan="9"><div class="im-linea">Línea: <strong>${esc(c.linea_original)}</strong>${c.observaciones ? " · Obs.: " + esc(c.observaciones) : ""}</div>
+      <pre class="im-original">${esc(c.mensaje_original)}</pre></td>`;
+    const alternar = () => { det.classList.toggle("oculto"); tr.classList.toggle("im-abierto"); };
+    tr.onclick = alternar;
+    tr.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); alternar(); } };
     tb.append(tr, det);
   }
-  $("#p-total").textContent = `${d.total.toLocaleString("es-AR")} cotizaciones · mostrando ${d.total ? offset + 1 : 0}–${offset + d.items.length} · clic en una fila para ver el mensaje original`;
-  $("#b-ant").disabled = offset === 0; $("#b-sig").disabled = offset + PAGINA >= d.total;
+  $("#p-total").textContent = d.total
+    ? `${num(d.total)} cotizaciones · ${num(offset + 1)}–${num(offset + d.items.length)} · tocá una fila para ver el mensaje original`
+    : "";
+  $("#b-ant").disabled = offset === 0;
+  $("#b-sig").disabled = offset + PAGINA >= d.total;
 }
 
-async function cargarInformativos(reset = true) {
-  if (reset) { offsetInf = 0; $("#l-informativos").innerHTML = ""; }
-  const d = await api(`/api/mensajes?tipo=informativo&limit=50&offset=${offsetInf}`);
-  if (!d.items.length && !offsetInf) $("#l-informativos").innerHTML =
-    `<div class="tarjeta vacio">No hay mensajes sin precios. Acá van a aparecer los mensajes de fundamentos y la charla que no generaron filas.</div>`;
-  for (const m of d.items) $("#l-informativos").insertAdjacentHTML("beforeend",
-    `<div class="tarjeta"><div class="meta">${esc(m.fecha)} · ${esc(m.corredor)}</div><pre class="original">${esc(m.texto)}</pre></div>`);
-  offsetInf += d.items.length;
-  $("#p-inf").textContent = `${offsetInf} de ${d.total}`;
-  $("#b-inf-mas").disabled = offsetInf >= d.total;
-}
-
-async function cargarFuentes() {
-  const fs = await api("/api/fuentes");
-  $("#t-fuentes").innerHTML = fs.map((f) => `<tr>
-    <td><input type="checkbox" data-id="${f.id}" class="f-activo" ${f.activo ? "checked" : ""}></td>
-    <td><input data-id="${f.id}" class="f-corr" value="${esc(f.corredor)}" placeholder="Nombre del corredor"></td>
-    <td>${esc(f.nombre)}</td><td class="muted">${esc(f.jid)}</td><td class="muted">${esc(f.creado_en)}</td></tr>`).join("")
-    || `<tr><td colspan="5" class="vacio">Todavía no escribió nadie al número conectado. Cuando un corredor mande un mensaje,
-      su chat aparece acá: tildá <b>Activo</b> y poné el nombre del corredor.</td></tr>`;
-  document.querySelectorAll(".f-activo").forEach((el) => el.onchange = () =>
-    api(`/api/fuentes/${el.dataset.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ activo: el.checked }) }));
-  document.querySelectorAll(".f-corr").forEach((el) => el.onchange = () =>
-    api(`/api/fuentes/${el.dataset.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ corredor: el.value }) }));
-}
-
-document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
-  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x === b));
-  document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("oculto", s.id !== "tab-" + b.dataset.tab));
-  if (b.dataset.tab === "informativos") cargarInformativos();
-  if (b.dataset.tab === "fuentes") cargarFuentes();
-});
-$("#b-buscar").onclick = () => { offset = 0; cargarCotizaciones(); };
-document.querySelectorAll(".filtros input").forEach((el) => el.addEventListener("keydown", (e) => { if (e.key === "Enter") $("#b-buscar").click(); }));
+const buscar = () => { offset = 0; cargarCotizaciones(); };
+$("#filtros").onsubmit = (e) => { e.preventDefault(); buscar(); };
+$("#buscador").addEventListener("keydown", (e) => { if (e.key === "Enter") { mostrar("cotizaciones"); buscar(); } });
+$("#b-limpiar").onclick = () => { $("#filtros").reset(); $("#buscador").value = ""; buscar(); };
 $("#b-ant").onclick = () => { offset = Math.max(0, offset - PAGINA); cargarCotizaciones(); };
 $("#b-sig").onclick = () => { offset += PAGINA; cargarCotizaciones(); };
 $("#b-csv").onclick = () => { location.href = "/api/cotizaciones.csv?" + params(); };
+
+// ---- Mensajes sin precios ----
+async function cargarInformativos(reset = true) {
+  if (reset) { offsetInf = 0; $("#l-informativos").innerHTML = ""; }
+  let d;
+  try { d = await api(`/api/mensajes?tipo=informativo&limit=50&offset=${offsetInf}`); } catch (e) { return fallo(e); }
+  if (!d.items.length && !offsetInf) $("#l-informativos").innerHTML =
+    '<p class="rv-card pt-vacio">No hay mensajes sin precios. Acá van a aparecer los de fundamentos y la charla que no generaron filas.</p>';
+  for (const m of d.items) $("#l-informativos").insertAdjacentHTML("beforeend",
+    `<article class="rv-card im-mensaje"><span class="rv-meta rv-num">${esc(fechaCorta(m.fecha))} · ${esc(m.corredor)}</span><pre class="im-original">${esc(m.texto)}</pre></article>`);
+  offsetInf += d.items.length;
+  $("#p-inf").textContent = d.total ? `${num(offsetInf)} de ${num(d.total)}` : "";
+  $("#b-inf-mas").classList.toggle("oculto", offsetInf >= d.total);
+}
 $("#b-inf-mas").onclick = () => cargarInformativos(false);
+
+// ---- Fuentes ----
+async function cargarFuentes() {
+  let fs;
+  try { fs = await api("/api/fuentes"); } catch (e) { return fallo(e); }
+  $("#conteo-fuentes").textContent = fs.filter((f) => f.activo).length || "";
+  $("#t-fuentes").innerHTML = fs.map((f) => `<tr>
+    <td><input type="checkbox" data-id="${f.id}" class="f-activo" aria-label="Activa" ${f.activo ? "checked" : ""}></td>
+    <td><input class="rv-input im-celda-input f-corr" data-id="${f.id}" value="${esc(f.corredor)}" placeholder="Nombre del corredor"></td>
+    <td>${esc(f.nombre) || nada}</td><td class="ocultar-movil im-jid">${esc(f.jid)}</td>
+    <td class="ocultar-movil im-fecha rv-num">${esc(fechaCorta(f.creado_en))}</td></tr>`).join("")
+    || `<tr><td colspan="5" class="pt-vacio">Todavía no escribió nadie al número conectado. Cuando un corredor mande un mensaje,
+      su chat aparece acá: tildá <strong>Activa</strong> y poné el nombre del corredor.</td></tr>`;
+  $$(".f-activo").forEach((el) => el.onchange = () =>
+    api(`/api/fuentes/${el.dataset.id}`, { method: "PATCH", json: { activo: el.checked } })
+      .then(() => avisar(el.checked ? "Fuente activada: sus mensajes nuevos se van a guardar." : "Fuente desactivada."))
+      .catch((e) => { el.checked = !el.checked; fallo(e); }));
+  $$(".f-corr").forEach((el) => el.onchange = () =>
+    api(`/api/fuentes/${el.dataset.id}`, { method: "PATCH", json: { corredor: el.value } })
+      .then(() => avisar("Corredor guardado.")).catch(fallo));
+}
 $("#b-reprocesar").onclick = async () => {
-  if (!confirm("Se vuelven a generar todas las cotizaciones a partir de los mensajes originales. ¿Continuar?")) return;
-  $("#r-reprocesar").textContent = "Procesando...";
-  const r = await api("/api/reprocesar", { method: "POST" });
-  $("#r-reprocesar").textContent = `${r.mensajes} mensajes → ${r.cotizaciones} cotizaciones`;
-};
-$("#b-importar").onclick = async () => {
-  const f = $("#i-archivo").files[0]; if (!f) return alert("Elegí un archivo .txt");
-  const fd = new FormData(); fd.append("archivo", f); fd.append("corredor", $("#i-corredor").value); fd.append("excluir", $("#i-excluir").value);
-  $("#r-importar").textContent = "Importando...";
+  if (!confirm("Se vuelven a generar todas las cotizaciones a partir de los mensajes originales. Puede tardar un par de minutos. ¿Continuar?")) return;
+  const b = $("#b-reprocesar"); b.disabled = true; b.textContent = "Procesando…";
   try {
-    const r = await api("/api/importar", { method: "POST", body: fd });
-    $("#r-importar").textContent = `${r.mensajes_nuevos} mensajes nuevos, ${r.duplicados} ya existían, ${r.cotizaciones} cotizaciones.`;
-    cargarOpciones();
-  } catch (e) { $("#r-importar").textContent = "Error: " + e.message; }
+    const r = await api("/api/reprocesar", { method: "POST" });
+    avisar(`Listo: ${num(r.mensajes)} mensajes → ${num(r.cotizaciones)} cotizaciones.`);
+    cargarResumen(); cargarOpciones();
+  } catch (e) { fallo(e); }
+  b.disabled = false; b.textContent = "Reprocesar todos los mensajes";
 };
 
-const hoy = new Date(); const hace7 = new Date(hoy - 7 * 864e5);
-$("#f-desde").value = hace7.toISOString().slice(0, 10);
-cargarOpciones().then(cargarCotizaciones);
+// ---- Importar ----
+$("#f-importar").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = $("#i-archivo").files[0];
+  if (!f) return avisar("Elegí el archivo .txt exportado de WhatsApp.", "error");
+  const fd = new FormData();
+  fd.append("archivo", f); fd.append("corredor", $("#i-corredor").value); fd.append("excluir", $("#i-excluir").value);
+  const b = $("#b-importar"); b.disabled = true; b.textContent = "Importando… (un chat grande tarda unos minutos)";
+  try {
+    const r = await api("/api/importar", { method: "POST", body: fd });
+    avisar(`Importado: ${num(r.mensajes_nuevos)} mensajes nuevos, ${num(r.duplicados)} ya estaban, ${num(r.cotizaciones)} cotizaciones.`);
+    $("#i-archivo").value = "";
+    cargarOpciones(); cargarResumen();
+  } catch (err) { fallo(err); }
+  b.disabled = false; b.textContent = "Importar";
+};
+
+// ---- Usuarios ----
+async function cargarUsuarios() {
+  let us;
+  try { us = await api("/api/usuarios"); } catch (e) { return fallo(e); }
+  $("#t-usuarios").innerHTML = us.map((u) => {
+    const soyYo = u.id === yo.id;
+    return `<tr>
+      <td><strong>${esc(u.usuario)}</strong>${soyYo ? ' <span class="rv-chip rv-chip--tint">Vos</span>' : ""}</td>
+      <td>${esc(u.nombre) || nada}</td>
+      <td><input type="checkbox" class="u-admin" data-id="${u.id}" aria-label="Administrador" ${u.es_admin ? "checked" : ""} ${soyYo ? "disabled" : ""}></td>
+      <td><input type="checkbox" class="u-activo" data-id="${u.id}" aria-label="Activo" ${u.activo ? "checked" : ""} ${soyYo ? "disabled" : ""}></td>
+      <td class="ocultar-movil im-fecha rv-num">${esc(fechaCorta(u.ultimo_ingreso)) || nada}</td>
+      <td><button type="button" class="rv-btn rv-btn--fantasma u-clave" data-id="${u.id}" data-usuario="${esc(u.usuario)}">Cambiar contraseña</button></td>
+    </tr>`;
+  }).join("");
+  const cambiar = (el, campo) => el.onchange = () =>
+    api(`/api/usuarios/${el.dataset.id}`, { method: "PATCH", json: { [campo]: el.checked } })
+      .then(() => avisar("Usuario actualizado."))
+      .catch((e) => { el.checked = !el.checked; fallo(e); });
+  $$(".u-admin").forEach((el) => cambiar(el, "es_admin"));
+  $$(".u-activo").forEach((el) => cambiar(el, "activo"));
+  $$(".u-clave").forEach((el) => el.onclick = () =>
+    Number(el.dataset.id) === yo.id ? abrirDialogo(null) : abrirDialogo({ id: el.dataset.id, usuario: el.dataset.usuario }));
+}
+$("#f-usuario").onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const u = await api("/api/usuarios", { method: "POST", json: {
+      usuario: $("#u-usuario").value, nombre: $("#u-nombre").value, clave: $("#u-clave").value, es_admin: $("#u-admin").checked } });
+    avisar(`Usuario «${u.usuario}» creado.`);
+    $("#f-usuario").reset();
+    cargarUsuarios();
+  } catch (err) { fallo(err); }
+};
+
+// ---- Diálogo de contraseña ----
+function abrirDialogo(otro) {
+  claveDe = otro;
+  $("#f-clave").reset();
+  $("#d-error").classList.add("oculto");
+  $("#d-titulo").textContent = otro ? `Nueva contraseña para «${otro.usuario}»` : "Cambiar mi contraseña";
+  $("#d-actual-campo").classList.toggle("oculto", Boolean(otro));
+  $("#capa-clave").classList.remove("oculto");
+  menu(false);
+  (otro ? $("#d-nueva") : $("#d-actual")).focus();
+}
+function cerrarDialogo() { $("#capa-clave").classList.add("oculto"); }
+$("#d-cancelar").onclick = cerrarDialogo;
+$("#capa-clave").onclick = (e) => { if (e.target === e.currentTarget) cerrarDialogo(); };
+$("#perfil").onclick = () => abrirDialogo(null);
+$("#f-clave").onsubmit = async (e) => {
+  e.preventDefault();
+  const err = $("#d-error");
+  if ($("#d-nueva").value !== $("#d-repetir").value) {
+    err.textContent = "Las contraseñas nuevas no coinciden."; err.classList.remove("oculto"); return;
+  }
+  try {
+    if (claveDe) {
+      await api(`/api/usuarios/${claveDe.id}`, { method: "PATCH", json: { clave: $("#d-nueva").value } });
+      avisar(`Contraseña de «${claveDe.usuario}» cambiada. Sus sesiones abiertas se cerraron.`);
+    } else {
+      await api("/api/yo/clave", { method: "POST", json: { actual: $("#d-actual").value, nueva: $("#d-nueva").value } });
+      avisar("Contraseña cambiada. Se cerraron tus otras sesiones.");
+    }
+    cerrarDialogo();
+  } catch (ex) { err.textContent = ex.message; err.classList.remove("oculto"); }
+};
+
+// ---- Sesión ----
+$("#salir").onclick = async () => {
+  await fetch("/api/logout", { method: "POST" }).catch(() => {});
+  location.replace("/login");
+};
+
+// ---- Arranque ----
+(async () => {
+  const DIAS = ["DOM", "LUN", "MAR", "MIE", "JUE", "VIE", "SAB"];
+  const MESES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+  const hoy = new Date();
+  $("#fecha").textContent = `${DIAS[hoy.getDay()]} ${String(hoy.getDate()).padStart(2, "0")} ${MESES[hoy.getMonth()]}`;
+  $("#volver-portal").href = `${location.protocol}//${location.hostname}:1003/`;
+
+  try { yo = await api("/api/yo"); } catch { return; }
+  $("#perfil-nombre").textContent = yo.nombre || yo.usuario;
+  $("#perfil-rol").textContent = yo.es_admin ? "Administrador · cambiar clave" : "Cambiar clave";
+  $$(".solo-admin").forEach((el) => el.classList.toggle("oculto", !yo.es_admin));
+
+  // Por defecto, la última semana: los chats traen años de historia.
+  $("#f-desde").value = new Date(hoy - 7 * 864e5).toISOString().slice(0, 10);
+  try { await Promise.all([cargarOpciones(), cargarResumen()]); } catch (e) { fallo(e); }
+  cargarCotizaciones();
+})();
 </script>
 </body>
 </html>

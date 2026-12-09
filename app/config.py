@@ -12,10 +12,8 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./datos/infomercado.db")
 # Token que Evolution API debe mandar en la URL del webhook (?token=...). Obligatorio.
 WEBHOOK_TOKEN = os.getenv("WEBHOOK_TOKEN", "")
 
-# Usuario/clave para la interfaz web y la API (HTTP Basic). Si APP_PASSWORD está vacío
-# no se pide autenticación (solo recomendable en desarrollo local).
-APP_USER = os.getenv("APP_USER", "admin")
-APP_PASSWORD = os.getenv("APP_PASSWORD", "")
+# Los usuarios de la interfaz web viven en la base (tabla usuarios), no en el
+# .env. El primero se crea con: python -m app.usuarios crear --usuario X --admin
 
 # Si es true, toda fuente (chat) nueva que escriba queda activa automáticamente.
 # Por defecto false: los mensajes de chats no activados se descartan sin guardarse.

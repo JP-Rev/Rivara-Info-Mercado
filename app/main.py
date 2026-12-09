@@ -5,39 +5,48 @@ from __future__ import annotations
 import csv
 import io
 import secrets
+from urllib.parse import urlsplit
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from . import config
+from . import auth, config
 from .db import Base, engine, get_session
 from .evolution import extraer_mensajes
 from .ingesta import guardar_mensaje, reprocesar
-from .models import Cotizacion, Fuente, Mensaje
+from .models import Cotizacion, Fuente, Mensaje, Usuario
 from .whatsapp_export import leer_export
 
 Base.metadata.create_all(engine)
 
 app = FastAPI(title="Rivara Info Mercado")
-_basic = HTTPBasic(auto_error=False)
 STATIC = Path(__file__).parent / "static"
+_NO_CACHE = {"Cache-Control": "no-cache"}
+
+# Quién puede qué: cualquier usuario consulta; importar, reprocesar, activar
+# fuentes y gestionar usuarios es de administradores.
+usuario_requerido = Depends(auth.requiere_usuario)
+admin_requerido = Depends(auth.requiere_admin)
 
 
-def autenticar(cred: HTTPBasicCredentials | None = Depends(_basic)):
-    if not config.APP_PASSWORD:
-        return
-    ok = cred is not None and secrets.compare_digest(cred.username, config.APP_USER) and secrets.compare_digest(
-        cred.password, config.APP_PASSWORD
-    )
-    if not ok:
-        raise HTTPException(401, "No autorizado", headers={"WWW-Authenticate": "Basic"})
+@app.middleware("http")
+async def mismo_origen(request: Request, call_next):
+    """Defensa CSRF: una escritura con cookie tiene que venir de esta misma app.
+
+    SameSite=Lax no alcanza: para el navegador, otra app del mismo servidor en
+    otro puerto (p. ej. :1003) es «el mismo sitio».
+    """
+    if request.method not in ("GET", "HEAD", "OPTIONS") and auth.COOKIE in request.cookies:
+        origen = request.headers.get("origin")
+        if origen and urlsplit(origen).netloc != request.headers.get("host"):
+            return JSONResponse({"detail": "Origen no permitido."}, status_code=403)
+    return await call_next(request)
 
 
 # --------------------------------------------------------------------------- webhook
@@ -155,7 +164,7 @@ def _fila(c: Cotizacion, incluir_mensaje: bool = True) -> dict:
     return d
 
 
-@app.get("/api/cotizaciones", dependencies=[Depends(autenticar)])
+@app.get("/api/cotizaciones", dependencies=[usuario_requerido])
 def listar_cotizaciones(
     grano: str | None = None, destino: str | None = None, corredor: str | None = None,
     moneda: str | None = None, desde: date | None = None, hasta: date | None = None,
@@ -170,7 +179,7 @@ def listar_cotizaciones(
     return {"total": total, "items": [_fila(c) for c in filas]}
 
 
-@app.get("/api/cotizaciones.csv", dependencies=[Depends(autenticar)])
+@app.get("/api/cotizaciones.csv", dependencies=[usuario_requerido])
 def exportar_csv(
     grano: str | None = None, destino: str | None = None, corredor: str | None = None,
     moneda: str | None = None, desde: date | None = None, hasta: date | None = None,
@@ -193,7 +202,7 @@ def exportar_csv(
     )
 
 
-@app.get("/api/opciones", dependencies=[Depends(autenticar)])
+@app.get("/api/opciones", dependencies=[usuario_requerido])
 def opciones(s: Session = Depends(get_session)):
     def distintos(col):
         return [v for v in s.scalars(select(col).distinct().order_by(col)) if v]
@@ -205,7 +214,19 @@ def opciones(s: Session = Depends(get_session)):
     }
 
 
-@app.get("/api/mensajes", dependencies=[Depends(autenticar)])
+@app.get("/api/resumen", dependencies=[usuario_requerido])
+def resumen(s: Session = Depends(get_session)):
+    """Cifras de la banda superior."""
+    ultimo = s.scalar(select(func.max(Mensaje.fecha)).where(Mensaje.tipo == "cotizacion"))
+    return {
+        "cotizaciones": s.scalar(select(func.count(Cotizacion.id))),
+        "corredores": s.scalar(select(func.count(func.distinct(Cotizacion.corredor)))),
+        "fuentes_activas": s.scalar(select(func.count(Fuente.id)).where(Fuente.activo.is_(True))),
+        "ultimo_mensaje": ultimo.isoformat(sep=" ", timespec="minutes") if ultimo else None,
+    }
+
+
+@app.get("/api/mensajes", dependencies=[usuario_requerido])
 def listar_mensajes(tipo: str | None = None, corredor: str | None = None, limit: int = 100, offset: int = 0,
                     s: Session = Depends(get_session)):
     q = select(Mensaje)
@@ -225,7 +246,7 @@ def listar_mensajes(tipo: str | None = None, corredor: str | None = None, limit:
     }
 
 
-@app.get("/api/mensajes/{mensaje_id}", dependencies=[Depends(autenticar)])
+@app.get("/api/mensajes/{mensaje_id}", dependencies=[usuario_requerido])
 def ver_mensaje(mensaje_id: int, s: Session = Depends(get_session)):
     m = s.get(Mensaje, mensaje_id)
     if not m:
@@ -241,7 +262,7 @@ class FuenteCambio(BaseModel):
     corredor: str | None = None
 
 
-@app.get("/api/fuentes", dependencies=[Depends(autenticar)])
+@app.get("/api/fuentes", dependencies=[usuario_requerido])
 def listar_fuentes(s: Session = Depends(get_session)):
     return [
         {"id": f.id, "jid": f.jid, "nombre": f.nombre, "corredor": f.corredor, "activo": f.activo,
@@ -250,7 +271,7 @@ def listar_fuentes(s: Session = Depends(get_session)):
     ]
 
 
-@app.patch("/api/fuentes/{fuente_id}", dependencies=[Depends(autenticar)])
+@app.patch("/api/fuentes/{fuente_id}", dependencies=[admin_requerido])
 def cambiar_fuente(fuente_id: int, cambio: FuenteCambio, s: Session = Depends(get_session)):
     f = s.get(Fuente, fuente_id)
     if not f:
@@ -263,12 +284,12 @@ def cambiar_fuente(fuente_id: int, cambio: FuenteCambio, s: Session = Depends(ge
     return {"ok": True}
 
 
-@app.post("/api/reprocesar", dependencies=[Depends(autenticar)])
+@app.post("/api/reprocesar", dependencies=[admin_requerido])
 def api_reprocesar(s: Session = Depends(get_session)):
     return reprocesar(s)
 
 
-@app.post("/api/importar", dependencies=[Depends(autenticar)])
+@app.post("/api/importar", dependencies=[admin_requerido])
 async def importar(
     archivo: UploadFile = File(...),
     corredor: str = Form(""),
@@ -301,10 +322,148 @@ async def importar(
     return {"mensajes_nuevos": nuevos, "duplicados": dup, "cotizaciones": filas}
 
 
-@app.get("/", dependencies=[Depends(autenticar)])
-def index():
-    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+# --------------------------------------------------------------------------- sesión y usuarios
 
 
-# CSS de la base visual y el logo (sin datos: no piden autenticación).
+class Ingreso(BaseModel):
+    usuario: str
+    clave: str
+    recordar: bool = True
+
+
+def _usuario_publico(u: Usuario) -> dict:
+    return {
+        "id": u.id, "usuario": u.usuario, "nombre": u.nombre, "es_admin": u.es_admin, "activo": u.activo,
+        "ultimo_ingreso": u.ultimo_ingreso.isoformat(sep=" ", timespec="minutes") if u.ultimo_ingreso else None,
+    }
+
+
+@app.post("/api/login")
+def login(datos: Ingreso, request: Request, s: Session = Depends(get_session)):
+    ip = request.client.host if request.client else "?"
+    u = auth.autenticar(s, datos.usuario, datos.clave, ip)
+    token, duracion = auth.crear_sesion(s, u, datos.recordar)
+    r = JSONResponse(_usuario_publico(u))
+    # secure=False a propósito: la intranet se sirve por HTTP plano en la LAN
+    # (contrato §11). Cuando pase a HTTPS, cambiar a True.
+    r.set_cookie(auth.COOKIE, token, httponly=True, samesite="lax", secure=False, path="/",
+                 max_age=int(duracion.total_seconds()) if datos.recordar else None)
+    return r
+
+
+@app.post("/api/logout")
+def logout(request: Request, s: Session = Depends(get_session)):
+    auth.cerrar_sesion(s, request.cookies.get(auth.COOKIE))
+    r = JSONResponse({"ok": True})
+    r.delete_cookie(auth.COOKIE, path="/")
+    return r
+
+
+@app.get("/api/yo")
+def yo(u: Usuario = usuario_requerido):
+    return _usuario_publico(u)
+
+
+class CambioClave(BaseModel):
+    actual: str
+    nueva: str
+
+
+@app.post("/api/yo/clave")
+def cambiar_mi_clave(datos: CambioClave, request: Request, u: Usuario = usuario_requerido,
+                     s: Session = Depends(get_session)):
+    if not auth.verificar_clave(datos.actual, u.clave_hash):
+        raise HTTPException(400, "La contraseña actual no es correcta.")
+    try:
+        auth.validar_clave_nueva(datos.nueva)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    u.clave_hash = auth.hashear_clave(datos.nueva)
+    auth.cerrar_sesiones_de(s, u.id, salvo_token=request.cookies.get(auth.COOKIE))
+    s.commit()
+    return {"ok": True}
+
+
+class UsuarioNuevo(BaseModel):
+    usuario: str
+    nombre: str | None = None
+    clave: str
+    es_admin: bool = False
+
+
+class UsuarioCambio(BaseModel):
+    nombre: str | None = None
+    es_admin: bool | None = None
+    activo: bool | None = None
+    clave: str | None = None
+
+
+@app.get("/api/usuarios", dependencies=[admin_requerido])
+def listar_usuarios(s: Session = Depends(get_session)):
+    return [_usuario_publico(u) for u in s.scalars(select(Usuario).order_by(Usuario.usuario))]
+
+
+@app.post("/api/usuarios", dependencies=[admin_requerido])
+def crear_usuario(datos: UsuarioNuevo, s: Session = Depends(get_session)):
+    nombre = auth.normalizar_usuario(datos.usuario)
+    if not nombre:
+        raise HTTPException(400, "Falta el usuario.")
+    if s.scalar(select(Usuario).where(Usuario.usuario == nombre)):
+        raise HTTPException(400, f"Ya existe el usuario «{nombre}».")
+    try:
+        auth.validar_clave_nueva(datos.clave)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    u = Usuario(usuario=nombre, nombre=(datos.nombre or "").strip() or None,
+                clave_hash=auth.hashear_clave(datos.clave), es_admin=datos.es_admin)
+    s.add(u)
+    s.commit()
+    return _usuario_publico(u)
+
+
+@app.patch("/api/usuarios/{usuario_id}")
+def cambiar_usuario(usuario_id: int, cambio: UsuarioCambio, yo_: Usuario = admin_requerido,
+                    s: Session = Depends(get_session)):
+    u = s.get(Usuario, usuario_id)
+    if not u:
+        raise HTTPException(404)
+    if u.id == yo_.id and (cambio.activo is False or cambio.es_admin is False):
+        raise HTTPException(400, "No podés desactivarte ni quitarte el rol de administrador a vos mismo.")
+    if cambio.nombre is not None:
+        u.nombre = cambio.nombre.strip() or None
+    if cambio.es_admin is not None:
+        u.es_admin = cambio.es_admin
+    if cambio.activo is not None:
+        u.activo = cambio.activo
+        if not u.activo:
+            auth.cerrar_sesiones_de(s, u.id)
+    if cambio.clave:
+        try:
+            auth.validar_clave_nueva(cambio.clave)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        u.clave_hash = auth.hashear_clave(cambio.clave)
+        auth.cerrar_sesiones_de(s, u.id)
+    s.commit()
+    return _usuario_publico(u)
+
+
+# --------------------------------------------------------------------------- páginas
+
+
+@app.get("/login")
+def pagina_login(request: Request, s: Session = Depends(get_session)):
+    if auth.usuario_de_request(request, s):
+        return RedirectResponse("/", status_code=303)
+    return FileResponse(STATIC / "login.html", headers=_NO_CACHE)
+
+
+@app.get("/")
+def index(request: Request, s: Session = Depends(get_session)):
+    if not auth.usuario_de_request(request, s):
+        return RedirectResponse("/login", status_code=303)
+    return FileResponse(STATIC / "index.html", headers=_NO_CACHE)
+
+
+# CSS, tipografía y logo (sin datos: no piden sesión).
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

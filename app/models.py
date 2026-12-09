@@ -70,3 +70,32 @@ class Cotizacion(Base):
         Index("ix_cot_destino", "destino"),
         Index("ix_cot_fecha", "fecha"),
     )
+
+
+class Usuario(Base):
+    """Cuenta propia de Info Mercado (no usa la sesión del portal)."""
+
+    __tablename__ = "usuarios"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario: Mapped[str] = mapped_column(String(120), unique=True)  # en minúsculas; puede ser un correo
+    nombre: Mapped[str | None] = mapped_column(String(200))
+    clave_hash: Mapped[str] = mapped_column(String(300))
+    es_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    ultimo_ingreso: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class Sesion(Base):
+    """Sesión iniciada. En la cookie viaja un token al azar; acá solo se guarda su SHA-256."""
+
+    __tablename__ = "sesiones"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), index=True)
+    expira: Mapped[datetime] = mapped_column(DateTime, index=True)
+    creada_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    usuario: Mapped[Usuario] = relationship()

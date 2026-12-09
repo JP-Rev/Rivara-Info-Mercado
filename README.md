@@ -83,7 +83,7 @@ cd /srv/infomercado && sudo cp .env.example .env && sudo chmod 600 .env
 ```
 
 ```bash
-for v in WEBHOOK_TOKEN APP_PASSWORD; do sudo sed -i "s|^$v=CAMBIAR|$v=$(openssl rand -hex 24)|" .env; done
+sudo sed -i "s|^WEBHOOK_TOKEN=CAMBIAR|WEBHOOK_TOKEN=$(openssl rand -hex 24)|" .env
 ```
 
 El contenedor corre con UID 1000: darle el directorio de datos.
@@ -107,6 +107,20 @@ docker ps --filter name=infomercado --format '{{.Names}} {{.Status}}'
 ```bash
 curl -s http://127.0.0.1:1014/api/health
 ```
+
+Crear el primer administrador (pide la contraseña por teclado, mínimo 10
+caracteres; no va en la línea de comandos para que no quede en el historial):
+
+```bash
+docker exec -it infomercado python -m app.usuarios crear --usuario <usuario> --nombre "<Nombre>" --admin
+```
+
+```bash
+docker exec infomercado python -m app.usuarios listar
+```
+
+Los demás usuarios se crean desde la app, en **Usuarios** (solo administradores).
+Si te olvidás la clave: `docker exec -it infomercado python -m app.usuarios clave --usuario <usuario>`.
 
 ### 3. Desplegar Evolution API
 
@@ -168,7 +182,7 @@ Vincular dispositivo.
 
 ### 5. Activar los corredores
 
-Entrar a `http://192.168.0.200:1014` (usuario `admin`, clave = `APP_PASSWORD` del `.env`).
+Entrar a `http://192.168.0.200:1014` con tu usuario.
 Cuando un corredor escriba, su chat aparece en **Fuentes**: tildar *Activo* y poner el
 nombre. Si no aparece nada:
 
@@ -207,8 +221,14 @@ guarda es la sesión de WhatsApp, y si se pierde se vuelve a escanear el QR. Se 
 
 ## Seguridad
 
-- La interfaz y la API piden usuario/clave (HTTP Basic). Sin HTTPS viaja en texto plano:
-  usarla solo dentro de la red (ver §11 del contrato).
+- **Login propio** (no usa la sesión del portal): usuarios en la tabla `usuarios`,
+  contraseñas con scrypt, sesión en la cookie `rivara_infomercado` (7 días con
+  «mantener sesión», 12 h sin). En la base solo se guarda el SHA-256 del token.
+  Diez intentos fallidos desde una IP la bloquean 15 minutos.
+- Consultar es para cualquier usuario; importar, reprocesar, activar fuentes y
+  gestionar usuarios, solo para administradores.
+- Sin HTTPS la clave viaja en texto plano: usarla solo dentro de la red (§11 del
+  contrato). Cuando se pase a HTTPS, poner `secure=True` en la cookie (`app/main.py`).
 - El webhook exige `?token=WEBHOOK_TOKEN`.
 - El puerto 1015 (Evolution) es administrativo: no exponerlo fuera de la red local.
 - Los `.env` (`/srv/infomercado/.env` y `/srv/infomercado/evolution/.env`) llevan

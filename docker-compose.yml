@@ -17,8 +17,6 @@ services:
     environment:
       DATABASE_URL: sqlite:////data/infomercado.db
       WEBHOOK_TOKEN: ${WEBHOOK_TOKEN}
-      APP_USER: ${APP_USER:-admin}
-      APP_PASSWORD: ${APP_PASSWORD}
       AUTO_ACTIVAR_FUENTES: ${AUTO_ACTIVAR_FUENTES:-false}
       TZ_MENSAJES: America/Argentina/Buenos_Aires
     restart: unless-stopped
