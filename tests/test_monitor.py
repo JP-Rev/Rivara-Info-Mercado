@@ -175,3 +175,15 @@ def test_correo_real_contra_smtp_falso(monkeypatch):
     assert "avisos@example.com" in recibido["de"] and len(recibido["para"]) == 2
     cuerpo = "\n".join(recibido["cuerpo"])
     assert "Subject:" in cuerpo and "From: Info Mercado <avisos@example.com>" in cuerpo
+
+
+def test_horario_y_esperas():
+    t = lambda h, m=0: datetime(2026, 12, 9, h, m)
+    assert monitor.en_horario(t(5)) and monitor.en_horario(t(21)) and monitor.en_horario(t(12, 30))
+    assert not monitor.en_horario(t(4, 59)) and not monitor.en_horario(t(21, 1))
+    assert monitor.siguiente_espera(t(10), "conectado", 0) == 3600
+    assert monitor.siguiente_espera(t(10), "conectado", 1) == 300       # confirmar el fallo
+    assert monitor.siguiente_espera(t(10), "caido", 3) == 3600          # ya avisado: ritmo normal
+    assert monitor.siguiente_espera(t(20, 30), "conectado", 0) == 8.5 * 3600  # 21:30 queda afuera → 05:00
+    assert monitor.siguiente_espera(t(22), "conectado", 0) == 7 * 3600
+    assert monitor.siguiente_espera(t(3), "conectado", 0) == 2 * 3600

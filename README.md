@@ -208,8 +208,9 @@ Si cambió el parser, tocar **Reprocesar** en *Fuentes* para regenerar las cotiz
 
 ## Aviso por mail si se cae WhatsApp
 
-La app consulta cada 2 minutos el estado de la instancia en Evolution API
-(`/instance/connectionState`). Si falla dos veces seguidas manda
+La app consulta una vez por hora, de 05:00 a 21:00, el estado de la instancia
+en Evolution API (`/instance/connectionState`). Si un control falla lo repite a
+los 5 minutos, y si vuelve a fallar manda
 **«WhatsApp desconectado»** con los pasos para volver a vincular el teléfono;
 cuando vuelve, **«WhatsApp reconectado»**. Además manda un **informe periódico**
 (cada 15 días por defecto) con el estado, esté conectado o no: confirma que el
@@ -225,8 +226,9 @@ ven un cartel rojo arriba.
   vista en Configuración.
 - Variables: `EVOLUTION_API_KEY` (la misma de `evolution/.env`),
   `EVOLUTION_INSTANCIA`, `EVOLUTION_URL_PUBLICA`, `SMTP_HOST`, `SMTP_PORT`,
-  `MAIL_FROM`; ajustes finos: `MONITOR_INTERVALO_SEG` (120),
-  `MONITOR_FALLOS_PARA_AVISAR` (2).
+  `MAIL_FROM`; ajustes finos: `MONITOR_INTERVALO_SEG` (3600),
+  `MONITOR_HORA_DESDE` (5), `MONITOR_HORA_HASTA` (21),
+  `MONITOR_REINTENTO_SEG` (300), `MONITOR_FALLOS_PARA_AVISAR` (2).
 
 ## Backups
 

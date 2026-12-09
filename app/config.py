@@ -31,8 +31,13 @@ EVOLUTION_INSTANCIA = os.getenv("EVOLUTION_INSTANCIA", "rivara")
 # Dirección del manager de Evolution que se pone en el mail (la que se abre
 # desde la red de la oficina, no la interna de Docker).
 EVOLUTION_URL_PUBLICA = os.getenv("EVOLUTION_URL_PUBLICA", "").rstrip("/")
-MONITOR_INTERVALO_SEG = max(30, int(os.getenv("MONITOR_INTERVALO_SEG", "120")))
-# Controles fallidos seguidos antes de avisar: evita mails por un corte de segundos.
+# Un control por hora, solo en horario de trabajo (hora de Argentina).
+MONITOR_INTERVALO_SEG = max(60, int(os.getenv("MONITOR_INTERVALO_SEG", "3600")))
+MONITOR_HORA_DESDE = int(os.getenv("MONITOR_HORA_DESDE", "5"))   # 05:00
+MONITOR_HORA_HASTA = int(os.getenv("MONITOR_HORA_HASTA", "21"))  # 21:00
+# Si un control falla, se repite a los pocos minutos para confirmar antes de
+# avisar: así un corte de segundos no manda mail y uno real no espera una hora.
+MONITOR_REINTENTO_SEG = max(30, int(os.getenv("MONITOR_REINTENTO_SEG", "300")))
 MONITOR_FALLOS_PARA_AVISAR = max(1, int(os.getenv("MONITOR_FALLOS_PARA_AVISAR", "2")))
 
 # --- Correo: sale por el relay "notificador" de Rivara-Infraestructura ------

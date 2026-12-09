@@ -224,7 +224,7 @@
 
         <form class="rv-card im-form" id="f-cfg">
           <h3>Avisos por mail</h3>
-          <p class="rv-meta">Se manda un mail <strong>apenas se cae</strong> la conexión con WhatsApp y otro <strong>cuando vuelve</strong>. Además, un informe periódico con el estado, esté conectado o no.</p>
+          <p class="rv-meta">La conexión se controla <strong>una vez por hora, de 5 a 21 h</strong>. Si se cae, se confirma a los 5 minutos y se manda un mail; otro <strong>cuando vuelve</strong>. Además, un informe periódico con el estado, esté conectado o no.</p>
           <p class="rv-nota rv-nota--error oculto" id="cfg-sin-correo">El envío de correo no está configurado en el servidor: faltan <code>SMTP_HOST</code> y <code>MAIL_FROM</code> en el <code>.env</code> de la app.</p>
           <div class="im-form-fila">
             <div class="rv-campo im-cfg-ancho"><label for="cfg-para">Destinatarios</label><input class="rv-input" id="cfg-para" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="nombre@rivara.com.ar"><span class="im-ayuda">Separados por coma. Hasta 10.</span></div>
@@ -725,7 +725,7 @@ function pintarConfiguracion(c) {
   chip.textContent = texto; chip.className = `rv-chip ${clase}`;
   $("#cfg-wa-detalle").textContent = wa.estado === "conectado" ? `Instancia «${c.instancia}» vinculada.` : (wa.detalle || "");
   const partes = [];
-  if (wa.ultimo_control) partes.push(`Último control: ${fechaHora(wa.ultimo_control)} (cada ${Math.round(c.intervalo_seg / 60)} min)`);
+  if (wa.ultimo_control) partes.push(`Último control: ${fechaHora(wa.ultimo_control)} (cada ${c.intervalo_seg >= 3600 ? Math.round(c.intervalo_seg / 3600) + " h" : Math.round(c.intervalo_seg / 60) + " min"}, de ${c.horario})`);
   if (wa.estado === "caido" && wa.caido_desde) partes.push(`caído desde ${fechaHora(wa.caido_desde)}`);
   if (wa.ultimo_informe) partes.push(`último informe: ${fechaHora(wa.ultimo_informe).slice(0, 8)}`);
   if (wa.error_mail) partes.push(`último error de correo: ${wa.error_mail}`);

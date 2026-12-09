@@ -1,8 +1,8 @@
 """Control de la conexión de WhatsApp en Evolution API, con avisos por mail.
 
-- Cada MONITOR_INTERVALO_SEG consulta el estado de la instancia.
-- Si falla MONITOR_FALLOS_PARA_AVISAR veces seguidas, manda "WhatsApp
-  desconectado". Cuando vuelve, manda "WhatsApp reconectado".
+- Consulta el estado de la instancia una vez por hora, de 05:00 a 21:00.
+- Si falla, repite a los 5 minutos; con MONITOR_FALLOS_PARA_AVISAR fallos
+  seguidos manda "WhatsApp desconectado". Cuando vuelve, manda "WhatsApp reconectado".
 - Cada N días (configurable, 15 por defecto) manda un informe con el estado,
   esté conectado o no: confirma que el control y el correo siguen andando.
 
@@ -254,17 +254,48 @@ def _duracion(d: timedelta) -> str:
 
 # --------------------------------------------------------------------------- bucle
 
-def _un_control() -> None:
+def en_horario(t: datetime) -> bool:
+    """De MONITOR_HORA_DESDE a MONITOR_HORA_HASTA inclusive (05:00 a 21:00)."""
+    minutos = t.hour * 60 + t.minute
+    return config.MONITOR_HORA_DESDE * 60 <= minutos <= config.MONITOR_HORA_HASTA * 60
+
+
+def _hasta_el_horario(t: datetime) -> float:
+    inicio = t.replace(hour=config.MONITOR_HORA_DESDE, minute=0, second=0, microsecond=0)
+    if inicio <= t:
+        inicio += timedelta(days=1)
+    return (inicio - t).total_seconds()
+
+
+def siguiente_espera(t: datetime, est: str, fallos: int) -> float:
+    """Segundos hasta el próximo control."""
+    if not en_horario(t):
+        return _hasta_el_horario(t)
+    if fallos and est != "caido":
+        espera = config.MONITOR_REINTENTO_SEG  # confirmar el fallo antes de avisar
+    else:
+        espera = config.MONITOR_INTERVALO_SEG
+    proximo = t + timedelta(seconds=espera)
+    return espera if en_horario(proximo) else _hasta_el_horario(t)
+
+
+def _un_control() -> float:
     with SessionLocal() as s:
-        controlar(s)
+        ahora = _ahora()
+        if en_horario(ahora):
+            controlar(s, ahora)
+        return siguiente_espera(_ahora(), leer(s, "wa_estado", "desconocido"), int(leer(s, "wa_fallos", "0")))
 
 
 async def bucle() -> None:
-    log.info("monitor: controlando WhatsApp cada %s s (instancia %s)", config.MONITOR_INTERVALO_SEG, config.EVOLUTION_INSTANCIA)
+    log.info("monitor: controlando WhatsApp cada %s min de %02d:00 a %02d:00 (instancia %s)",
+             config.MONITOR_INTERVALO_SEG // 60, config.MONITOR_HORA_DESDE, config.MONITOR_HORA_HASTA,
+             config.EVOLUTION_INSTANCIA)
     await asyncio.sleep(15)  # dar tiempo a que Evolution arranque si se levantaron juntos
     while True:
+        espera = config.MONITOR_INTERVALO_SEG
         try:
-            await asyncio.to_thread(_un_control)
+            espera = await asyncio.to_thread(_un_control)
         except Exception:  # noqa: BLE001 — el bucle no puede morir por un error puntual
             log.exception("monitor: error en el control")
-        await asyncio.sleep(config.MONITOR_INTERVALO_SEG)
+        await asyncio.sleep(max(30, espera))

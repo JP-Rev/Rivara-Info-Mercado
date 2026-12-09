@@ -487,6 +487,7 @@ def _configuracion(s: Session) -> dict:
         "correo_configurado": correo.configurado(),
         "mail_desde": config.MAIL_FROM,
         "intervalo_seg": config.MONITOR_INTERVALO_SEG,
+        "horario": f"{config.MONITOR_HORA_DESDE:02d}:00 a {config.MONITOR_HORA_HASTA:02d}:00",
         "instancia": config.EVOLUTION_INSTANCIA,
         "whatsapp": monitor.estado(s),
     }
