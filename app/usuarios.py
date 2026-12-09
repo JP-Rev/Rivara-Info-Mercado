@@ -19,7 +19,7 @@ import sys
 from sqlalchemy import select
 
 from .auth import cerrar_sesiones_de, hashear_clave, normalizar_usuario, validar_clave_nueva
-from .db import Base, SessionLocal, engine
+from .db import Base, SessionLocal, engine, migrar
 from .models import Usuario
 
 
@@ -54,7 +54,7 @@ def main() -> None:
         d.add_argument("--usuario", required=True)
     a = ap.parse_args()
 
-    Base.metadata.create_all(engine)
+    migrar()
     with SessionLocal() as s:
         if a.accion == "listar":
             for u in s.scalars(select(Usuario).order_by(Usuario.usuario)):

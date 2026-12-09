@@ -264,3 +264,89 @@ pre.im-original {
 /* Reprocesar desde una fecha: rótulo y campo en línea con el botón. */
 .im-reproc { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; color: var(--rv-texto-3); }
 .im-reproc .rv-input { width: auto; height: 42px; padding: 0 12px; font-size: 14px; }
+
+/* ==========================================================================
+   Avisos de mensajes sin precios — flotan sobre cualquier pantalla
+   ========================================================================== */
+
+/* Mismo lenguaje que el "Aviso" del portal (.rv-aviso): degradé verde→bordo,
+   texto blanco. Arriba a la derecha en escritorio; abajo y a todo el ancho en
+   el celular, donde el pulgar llega. Debajo de los diálogos (.rv-capa = 50). */
+.im-alertas {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 45;
+  width: min(380px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: none;
+}
+.im-alertas > * { pointer-events: auto; }
+
+.im-alerta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  color: #fff;
+  background: var(--rv-grad-aviso);
+  border-radius: var(--rv-r-lg);
+  box-shadow: 0 12px 32px rgba(35, 48, 31, 0.32);
+  animation: im-entra 0.25s ease;
+}
+@keyframes im-entra { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+.im-alerta-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.im-alerta-titulo {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.9);
+}
+.im-alerta-x {
+  display: flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; margin: -6px -8px -6px 0;
+  color: #fff; background: transparent; border: 0; border-radius: 50%; cursor: pointer;
+}
+.im-alerta-x:hover { background: rgba(255, 255, 255, 0.16); }
+.im-alerta-meta { font-size: 15px; font-weight: 700; }
+.im-alerta-texto {
+  font-size: 13.5px; line-height: 1.45; color: rgba(255, 255, 255, 0.92);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.im-alerta-acciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.im-alerta-btn { background: #fff; color: var(--rv-verde-osc); padding: 8px 14px; font-size: 13px; }
+.im-alerta-btn:hover { background: var(--rv-tint); }
+.im-alerta-btn--claro { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.im-alerta-btn--claro:hover { background: rgba(255, 255, 255, 0.26); }
+.im-alerta-tarde { color: rgba(255, 255, 255, 0.85); margin-left: auto; }
+.im-alerta-tarde:hover:not(:disabled) { color: #fff; }
+
+.im-alerta-mas {
+  padding: 10px 16px; font: inherit; font-size: 13px; font-weight: 700;
+  color: var(--rv-verde-osc); background: var(--rv-surface);
+  border: 0; border-radius: var(--rv-r-pill); box-shadow: var(--rv-sombra-alta); cursor: pointer;
+}
+.im-alerta-mas:hover { background: var(--rv-tint); }
+
+@media (max-width: 860px) {
+  .im-alertas { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); right: 12px; left: 12px; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .im-alerta { animation: none; } }
+
+/* Insignia de pendientes en el menú: bordo, la única señal de alarma. */
+.im-insignia {
+  min-width: 22px; height: 22px; padding: 0 7px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 800; color: #fff; background: var(--rv-bordo);
+  border-radius: var(--rv-r-pill); font-variant-numeric: tabular-nums;
+}
+
+/* Tarjeta de mensaje sin revisar en la lista */
+.im-mensaje-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.im-mensaje-cab .im-revisar { margin-left: auto; }
+.im-pendiente { box-shadow: inset 4px 0 0 var(--rv-bordo), var(--rv-sombra); }
+
+.im-dialogo-msg { max-width: 620px; max-height: calc(100dvh - 48px); }
+.im-msg-texto { max-height: 50vh; overflow-y: auto; background: var(--rv-bg); padding: 12px 14px; }

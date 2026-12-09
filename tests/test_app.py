@@ -178,3 +178,22 @@ def test_mensaje_temporal_y_lid():
     p["data"]["message"] = {"ephemeralMessage": {"message": {"extendedTextMessage": {"text": "Soja Rosario 300000"}}}}
     m = extraer_mensajes(p)[0]
     assert m["texto"] == "Soja Rosario 300000" and m["chat_jid"] == "5492346000000@s.whatsapp.net"
+
+
+def test_alertas_de_mensajes_sin_precios():
+    cliente.post("/api/alertas/descartar-todas")  # arrancar sin pendientes de otros tests
+    url = "/webhook/evolution?token=secreto-test"
+    jid = "5491199999999@s.whatsapp.net"
+    cliente.post(url, json=payload("hola", jid=jid, wa_id="A0"))  # crea la fuente (inactiva)
+    fuente = next(f for f in cliente.get("/api/fuentes").json() if f["jid"] == jid)
+    cliente.patch(f"/api/fuentes/{fuente['id']}", json={"activo": True})
+    cliente.post(url, json=payload("Mañana llueve en la zona núcleo", jid=jid, wa_id="A1"))
+    cliente.post(url, json=payload("Soja Rosario 300000", jid=jid, wa_id="A2"))
+    a = cliente.get("/api/alertas").json()
+    assert a["pendientes"] == 1 and a["items"][0]["texto"].startswith("Mañana")
+    # los importados no generan alertas
+    assert cliente.get("/api/mensajes?tipo=informativo&pendientes=true").json()["total"] == 1
+    assert cliente.get("/api/mensajes?tipo=informativo&q=llueve&desde=2020-01-01&hasta=2099-01-01").json()["total"] == 1
+    assert cliente.get("/api/mensajes?tipo=informativo&q=llueve&desde=2099-01-01").json()["total"] == 0
+    assert cliente.post(f"/api/mensajes/{a['items'][0]['id']}/revisado").json() == {"ok": True}
+    assert cliente.get("/api/alertas").json()["pendientes"] == 0

@@ -30,6 +30,7 @@
       </button>
       <button type="button" class="rv-nav-item" data-vista="informativos">
         <span data-icono="documento" data-tamano="21"></span><span class="pt-nav-label">Mensajes sin precios</span>
+        <span class="im-insignia oculto" id="conteo-alertas" aria-label="sin revisar"></span>
       </button>
       <button type="button" class="rv-nav-item solo-admin oculto" data-vista="fuentes">
         <span data-icono="personas" data-tamano="21"></span><span class="pt-nav-label">Fuentes</span>
@@ -122,8 +123,23 @@
 
       <!-- MENSAJES SIN PRECIOS -->
       <section class="pt-columna oculto" data-seccion="informativos">
-        <div class="pt-titulo"><h2>Mensajes sin precios</h2></div>
-        <p class="rv-nota rv-nota--info">Mensajes guardados que no generaron cotizaciones: fundamentos, charla, condiciones. Sirven para revisar si se escapó algún precio.</p>
+        <div class="pt-titulo">
+          <h2>Mensajes sin precios</h2>
+          <div class="pt-titulo-acciones">
+            <button type="button" class="rv-btn rv-btn--fantasma" id="bi-hoy">Hoy</button>
+            <button type="button" class="rv-btn rv-btn--fantasma" id="bi-limpiar">Limpiar filtros</button>
+            <button type="button" class="rv-btn rv-btn--secundario oculto" id="bi-descartar-todas"><span data-icono="chequeo" data-tamano="17"></span>Marcar todos como revisados</button>
+          </div>
+        </div>
+        <p class="rv-nota rv-nota--info">Mensajes guardados que no generaron cotizaciones: fundamentos, charla, condiciones. Sirven para revisar si se escapó algún precio. Los que llegan por WhatsApp quedan <strong>sin revisar</strong> y disparan un aviso hasta que alguien los descarta.</p>
+        <form class="rv-card im-filtros" id="filtros-inf">
+          <div class="rv-campo"><label for="i-corr">Corredor</label><select class="rv-select" id="i-corr"><option value="">Todos</option></select></div>
+          <div class="rv-campo"><label for="i-desde">Desde</label><input class="rv-input" type="date" id="i-desde"></div>
+          <div class="rv-campo"><label for="i-hasta">Hasta</label><input class="rv-input" type="date" id="i-hasta"></div>
+          <div class="rv-campo"><label for="i-q">Texto</label><input class="rv-input" id="i-q" placeholder="Contiene…"></div>
+          <label class="im-check"><input type="checkbox" id="i-pend"> Solo sin revisar</label>
+          <div class="im-acciones"><button type="submit" class="rv-btn rv-btn--primario">Buscar</button></div>
+        </form>
         <div class="im-lista" id="l-informativos"></div>
         <div class="im-pie">
           <span class="rv-meta" id="p-inf"></span>
@@ -204,6 +220,23 @@
   </form>
 </div>
 
+<!-- Avisos de mensajes sin precios: flotan sobre cualquier pantalla -->
+<div class="im-alertas" id="alertas" aria-live="polite"></div>
+
+<!-- Mensaje completo, abierto desde un aviso -->
+<div class="rv-capa oculto" id="capa-msg" role="dialog" aria-modal="true" aria-labelledby="m-titulo">
+  <div class="rv-dialogo im-dialogo-msg">
+    <h3 id="m-titulo">Mensaje sin precios</h3>
+    <span class="rv-meta rv-num" id="m-meta"></span>
+    <pre class="im-original im-msg-texto" id="m-texto"></pre>
+    <p class="rv-meta">Si tiene precios que no se tomaron, pasáselo a quien mantiene la app para sumar el formato.</p>
+    <div class="im-dialogo-acciones">
+      <button type="button" class="rv-btn rv-btn--secundario" id="m-cerrar">Cerrar</button>
+      <button type="button" class="rv-btn rv-btn--primario" id="m-revisado"><span data-icono="chequeo" data-tamano="17"></span>Marcar como revisado</button>
+    </div>
+  </div>
+</div>
+
 <script>
 pintarIconos();
 const $ = (s) => document.querySelector(s);
@@ -253,7 +286,8 @@ $("#hamburguesa").onclick = () => menu(true);
 $("#cerrar-menu").onclick = $("#velo").onclick = () => menu(false);
 addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if (!$("#capa-clave").classList.contains("oculto")) cerrarDialogo(); else menu(false);
+  if (!$("#capa-msg").classList.contains("oculto")) cerrarMensaje();
+  else if (!$("#capa-clave").classList.contains("oculto")) cerrarDialogo(); else menu(false);
 });
 
 function mostrar(vista) {
@@ -283,6 +317,9 @@ async function cargarOpciones() {
   const g = $("#f-grano").value, c = $("#f-corredor").value;
   $("#f-grano").innerHTML = '<option value="">Todos</option>' + opts(o.granos);
   $("#f-corredor").innerHTML = '<option value="">Todos</option>' + opts(o.corredores);
+  const ic = $("#i-corr").value;
+  $("#i-corr").innerHTML = '<option value="">Todos</option>' + opts(o.corredores);
+  $("#i-corr").value = ic;
   $("#f-grano").value = g; $("#f-corredor").value = c;
   $("#l-destinos").innerHTML = o.destinos.map((d) => `<option value="${esc(d)}">`).join("");
 }
@@ -351,19 +388,130 @@ $("#b-sig").onclick = () => { offset += PAGINA; cargarCotizaciones(); };
 $("#b-csv").onclick = () => { location.href = "/api/cotizaciones.csv?" + params(); };
 
 // ---- Mensajes sin precios ----
+function paramsInf() {
+  const p = new URLSearchParams({ tipo: "informativo" });
+  for (const [k, id] of [["corredor", "i-corr"], ["desde", "i-desde"], ["hasta", "i-hasta"], ["q", "i-q"]]) {
+    const v = $("#" + id).value.trim(); if (v) p.set(k, v);
+  }
+  if ($("#i-pend").checked) p.set("pendientes", "true");
+  return p;
+}
+
+function tarjetaMensaje(m) {
+  return `<article class="rv-card im-mensaje${m.revisado ? "" : " im-pendiente"}" data-id="${m.id}">
+    <div class="im-mensaje-cab">
+      <span class="rv-meta rv-num">${esc(fechaCorta(m.fecha))} · ${esc(m.corredor)}</span>
+      ${m.revisado ? "" : `<span class="rv-chip rv-chip--tint"><span class="rv-punto"></span>Sin revisar</span>
+        <button type="button" class="rv-btn rv-btn--fantasma im-revisar" data-id="${m.id}">Marcar como revisado</button>`}
+    </div>
+    <pre class="im-original">${esc(m.texto)}</pre></article>`;
+}
+
 async function cargarInformativos(reset = true) {
   if (reset) { offsetInf = 0; $("#l-informativos").innerHTML = ""; }
+  const p = paramsInf(); p.set("limit", 50); p.set("offset", offsetInf);
   let d;
-  try { d = await api(`/api/mensajes?tipo=informativo&limit=50&offset=${offsetInf}`); } catch (e) { return fallo(e); }
-  if (!d.items.length && !offsetInf) $("#l-informativos").innerHTML =
-    '<p class="rv-card pt-vacio">No hay mensajes sin precios. Acá van a aparecer los de fundamentos y la charla que no generaron filas.</p>';
-  for (const m of d.items) $("#l-informativos").insertAdjacentHTML("beforeend",
-    `<article class="rv-card im-mensaje"><span class="rv-meta rv-num">${esc(fechaCorta(m.fecha))} · ${esc(m.corredor)}</span><pre class="im-original">${esc(m.texto)}</pre></article>`);
+  try { d = await api("/api/mensajes?" + p); } catch (e) { return fallo(e); }
+  if (!d.items.length && !offsetInf) {
+    const soloHoy = $("#i-desde").value === hoyLocal() && $("#i-hasta").value === hoyLocal();
+    $("#l-informativos").innerHTML = `<p class="rv-card pt-vacio">${soloHoy
+      ? "Hoy no llegaron mensajes sin precios. Para ver días anteriores cambiá <strong>Desde</strong> o tocá «Limpiar filtros»."
+      : "No hay mensajes sin precios con estos filtros."}</p>`;
+  }
+  $("#l-informativos").insertAdjacentHTML("beforeend", d.items.map(tarjetaMensaje).join(""));
   offsetInf += d.items.length;
   $("#p-inf").textContent = d.total ? `${num(offsetInf)} de ${num(d.total)}` : "";
   $("#b-inf-mas").classList.toggle("oculto", offsetInf >= d.total);
 }
 $("#b-inf-mas").onclick = () => cargarInformativos(false);
+$("#filtros-inf").onsubmit = (e) => { e.preventDefault(); cargarInformativos(); };
+$("#i-q").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); cargarInformativos(); } });
+$("#bi-hoy").onclick = () => { $("#i-desde").value = $("#i-hasta").value = hoyLocal(); cargarInformativos(); };
+$("#bi-limpiar").onclick = () => { $("#filtros-inf").reset(); cargarInformativos(); };
+$("#l-informativos").addEventListener("click", (e) => {
+  const b = e.target.closest(".im-revisar"); if (b) revisar(Number(b.dataset.id));
+});
+$("#bi-descartar-todas").onclick = async () => {
+  if (!confirm("Se marcan como revisados todos los mensajes sin precios pendientes (para todos los usuarios). ¿Continuar?")) return;
+  try { const r = await api("/api/alertas/descartar-todas", { method: "POST" }); avisar(`${num(r.descartadas)} mensajes marcados como revisados.`); }
+  catch (e) { return fallo(e); }
+  consultarAlertas(); cargarInformativos();
+};
+
+// ---- Avisos: mensajes sin precios sin revisar, en cualquier pantalla ----
+// Se consulta cada 30 s. "Más tarde" lo oculta en este navegador hasta que
+// llegue otro mensaje; "Marcar como revisado" lo saca para todos.
+const posponidos = new Set(JSON.parse(sessionStorage.getItem("im-posponidos") || "[]"));
+let pendientesActuales = [];
+
+async function consultarAlertas() {
+  let d;
+  try { d = await api("/api/alertas"); } catch { return; }
+  pendientesActuales = d.items;
+  const n = d.pendientes;
+  $("#conteo-alertas").textContent = n > 99 ? "99+" : n;
+  $("#conteo-alertas").classList.toggle("oculto", !n);
+  $("#bi-descartar-todas").classList.toggle("oculto", !n);
+  document.title = n ? `(${n}) Info Mercado` : "Info Mercado";
+  pintarAlertas(d.items.filter((m) => !posponidos.has(m.id)), n);
+}
+
+function pintarAlertas(items, total) {
+  const visibles = items.slice(0, matchMedia("(max-width: 860px)").matches ? 1 : 3);
+  const resto = total - visibles.length - [...posponidos].filter((id) => pendientesActuales.some((m) => m.id === id)).length;
+  $("#alertas").innerHTML = visibles.map((m) => `
+    <section class="im-alerta" data-id="${m.id}" role="alert">
+      <div class="im-alerta-cab">
+        <span class="im-alerta-titulo"><span data-icono="info" data-tamano="18"></span>Mensaje sin precios</span>
+        <button type="button" class="im-alerta-x" data-accion="posponer" aria-label="Cerrar aviso"><span data-icono="cerrar" data-tamano="18"></span></button>
+      </div>
+      <span class="im-alerta-meta rv-num">${esc(m.corredor || "Sin corredor")} · ${esc(fechaCorta(m.fecha))}</span>
+      <p class="im-alerta-texto">${esc(m.texto.split("\n").filter((l) => l.trim()).slice(0, 3).join(" · ")).slice(0, 180)}</p>
+      <div class="im-alerta-acciones">
+        <button type="button" class="rv-btn im-alerta-btn" data-accion="ver">Ver mensaje</button>
+        <button type="button" class="rv-btn im-alerta-btn im-alerta-btn--claro" data-accion="revisado">Marcar como revisado</button>
+        <button type="button" class="rv-btn rv-btn--fantasma im-alerta-tarde" data-accion="posponer">Más tarde</button>
+      </div>
+    </section>`).join("") + (resto > 0 && visibles.length
+      ? `<button type="button" class="im-alerta-mas" data-accion="todas">Y ${num(resto)} más sin revisar · ver todos</button>` : "");
+  pintarIconos($("#alertas"));
+}
+
+$("#alertas").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-accion]"); if (!b) return;
+  const id = Number(b.closest("[data-id]")?.dataset.id);
+  if (b.dataset.accion === "posponer") {
+    posponidos.add(id);
+    try { sessionStorage.setItem("im-posponidos", JSON.stringify([...posponidos])); } catch { /* modo privado */ }
+    consultarAlertas();
+  } else if (b.dataset.accion === "revisado") revisar(id);
+  else if (b.dataset.accion === "ver") abrirMensaje(pendientesActuales.find((m) => m.id === id));
+  else if (b.dataset.accion === "todas") {
+    $("#filtros-inf").reset(); $("#i-pend").checked = true; mostrar("informativos");
+  }
+});
+
+async function revisar(id) {
+  try { await api(`/api/mensajes/${id}/revisado`, { method: "POST" }); } catch (e) { return fallo(e); }
+  document.querySelector(`#l-informativos [data-id="${id}"]`)?.classList.remove("im-pendiente");
+  document.querySelector(`#l-informativos [data-id="${id}"] .im-mensaje-cab`)?.querySelectorAll(".rv-chip, .im-revisar").forEach((x) => x.remove());
+  cerrarMensaje();
+  consultarAlertas();
+}
+
+let msgAbierto = null;
+function abrirMensaje(m) {
+  if (!m) return;
+  msgAbierto = m;
+  $("#m-meta").textContent = `${m.corredor || "Sin corredor"} · ${fechaCorta(m.fecha)}`;
+  $("#m-texto").textContent = m.texto;
+  $("#capa-msg").classList.remove("oculto");
+  $("#m-revisado").focus();
+}
+function cerrarMensaje() { $("#capa-msg").classList.add("oculto"); msgAbierto = null; }
+$("#m-cerrar").onclick = cerrarMensaje;
+$("#m-revisado").onclick = () => msgAbierto && revisar(msgAbierto.id);
+$("#capa-msg").onclick = (e) => { if (e.target === e.currentTarget) cerrarMensaje(); };
 
 // ---- Fuentes ----
 async function cargarFuentes() {
@@ -510,6 +658,11 @@ $("#salir").onclick = async () => {
   // Por defecto, el día de hoy (fecha local, no UTC: después de las 21 h
   // toISOString ya daría mañana).
   $("#f-desde").value = $("#f-hasta").value = $("#r-desde").value = hoyLocal();
+  $("#i-desde").value = $("#i-hasta").value = hoyLocal();
+  consultarAlertas();
+  setInterval(consultarAlertas, 30000);
+  // Al volver a la pestaña, consultar enseguida en vez de esperar al próximo ciclo.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) consultarAlertas(); });
   try { await Promise.all([cargarOpciones(), cargarResumen()]); } catch (e) { fallo(e); }
   cargarCotizaciones();
 })();

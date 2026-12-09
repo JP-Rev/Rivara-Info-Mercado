@@ -18,13 +18,13 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from . import auth, config
-from .db import Base, engine, get_session
+from .db import Base, engine, get_session, migrar
 from .evolution import extraer_mensajes
 from .ingesta import guardar_mensaje, reprocesar
 from .models import Cotizacion, Fuente, Mensaje, Usuario
 from .whatsapp_export import leer_export
 
-Base.metadata.create_all(engine)
+migrar()
 
 log = logging.getLogger("uvicorn.error")
 app = FastAPI(title="Rivara Info Mercado")
@@ -213,7 +213,7 @@ def opciones(s: Session = Depends(get_session)):
 
     return {
         "granos": distintos(Cotizacion.grano),
-        "corredores": distintos(Cotizacion.corredor),
+        "corredores": distintos(Mensaje.corredor),
         "destinos": distintos(Cotizacion.destino),
     }
 
@@ -230,24 +230,63 @@ def resumen(s: Session = Depends(get_session)):
     }
 
 
+def _mensaje(m: Mensaje) -> dict:
+    return {"id": m.id, "fecha": m.fecha.isoformat(sep=" ", timespec="minutes"), "corredor": m.corredor,
+            "remitente": m.remitente, "tipo": m.tipo, "texto": m.texto, "origen": m.origen, "revisado": m.revisado}
+
+
 @app.get("/api/mensajes", dependencies=[usuario_requerido])
-def listar_mensajes(tipo: str | None = None, corredor: str | None = None, limit: int = 100, offset: int = 0,
-                    s: Session = Depends(get_session)):
-    q = select(Mensaje)
+def listar_mensajes(tipo: str | None = None, corredor: str | None = None, desde: date | None = None,
+                    hasta: date | None = None, q: str | None = None, pendientes: bool = False,
+                    limit: int = 100, offset: int = 0, s: Session = Depends(get_session)):
+    consulta = select(Mensaje)
     if tipo:
-        q = q.where(Mensaje.tipo == tipo)
+        consulta = consulta.where(Mensaje.tipo == tipo)
     if corredor:
-        q = q.where(Mensaje.corredor == corredor)
-    total = s.scalar(select(func.count()).select_from(q.subquery()))
-    msgs = s.scalars(q.order_by(Mensaje.fecha.desc()).limit(min(limit, 500)).offset(offset)).all()
-    return {
-        "total": total,
-        "items": [
-            {"id": m.id, "fecha": m.fecha.isoformat(sep=" ", timespec="minutes"), "corredor": m.corredor,
-             "remitente": m.remitente, "tipo": m.tipo, "texto": m.texto, "origen": m.origen}
-            for m in msgs
-        ],
-    }
+        consulta = consulta.where(Mensaje.corredor == corredor)
+    if desde:
+        consulta = consulta.where(Mensaje.fecha >= datetime.combine(desde, datetime.min.time()))
+    if hasta:
+        consulta = consulta.where(Mensaje.fecha < datetime.combine(hasta + timedelta(days=1), datetime.min.time()))
+    if q:
+        consulta = consulta.where(Mensaje.texto.ilike(f"%{q}%"))
+    if pendientes:
+        consulta = consulta.where(Mensaje.revisado.is_(False))
+    total = s.scalar(select(func.count()).select_from(consulta.subquery()))
+    msgs = s.scalars(consulta.order_by(Mensaje.fecha.desc()).limit(min(limit, 500)).offset(offset)).all()
+    return {"total": total, "items": [_mensaje(m) for m in msgs]}
+
+
+# --------------------------------------------------------------------------- alertas
+# Mensajes sin precios llegados por WhatsApp que nadie revisó. La interfaz los
+# consulta cada 30 s desde cualquier pantalla. Descartar es para todos: el
+# mensaje queda revisado (es una bandeja compartida, no una por usuario).
+
+_PENDIENTE = (Mensaje.tipo == "informativo") & Mensaje.revisado.is_(False)
+
+
+@app.get("/api/alertas", dependencies=[usuario_requerido])
+def alertas(s: Session = Depends(get_session)):
+    total = s.scalar(select(func.count(Mensaje.id)).where(_PENDIENTE))
+    ultimos = s.scalars(select(Mensaje).where(_PENDIENTE).order_by(Mensaje.fecha.desc()).limit(5)).all()
+    return {"pendientes": total, "items": [_mensaje(m) for m in ultimos]}
+
+
+@app.post("/api/mensajes/{mensaje_id}/revisado", dependencies=[usuario_requerido])
+def marcar_revisado(mensaje_id: int, s: Session = Depends(get_session)):
+    m = s.get(Mensaje, mensaje_id)
+    if not m:
+        raise HTTPException(404)
+    m.revisado = True
+    s.commit()
+    return {"ok": True}
+
+
+@app.post("/api/alertas/descartar-todas", dependencies=[usuario_requerido])
+def descartar_todas(s: Session = Depends(get_session)):
+    n = s.execute(update(Mensaje).where(_PENDIENTE).values(revisado=True)).rowcount
+    s.commit()
+    return {"descartadas": n}
 
 
 @app.get("/api/mensajes/{mensaje_id}", dependencies=[usuario_requerido])

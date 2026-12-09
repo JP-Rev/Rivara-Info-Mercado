@@ -8,7 +8,7 @@ Uso:
 import argparse
 from datetime import datetime
 
-from .db import Base, SessionLocal, engine
+from .db import Base, SessionLocal, engine, migrar
 from .ingesta import guardar_mensaje, reprocesar
 from .whatsapp_export import leer_export
 
@@ -22,7 +22,7 @@ def main() -> None:
     ap.add_argument("--desde", help="con --reprocesar: solo desde esta fecha (AAAA-MM-DD)")
     args = ap.parse_args()
 
-    Base.metadata.create_all(engine)
+    migrar()
     excluidos = {e.lower() for e in args.excluir}
     with SessionLocal() as s:
         for ruta in args.archivos:

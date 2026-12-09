@@ -23,6 +23,8 @@ def _generar_cotizaciones(msg: Mensaje) -> int:
     for f in filas:
         msg.cotizaciones.append(Cotizacion(fecha=msg.fecha, corredor=msg.corredor, **f))
     msg.tipo = "cotizacion" if filas else "informativo"
+    if filas:
+        msg.revisado = True  # al reprocesar con un parser mejor, deja de ser alerta
     msg.version_parser = VERSION_PARSER
     return len(filas)
 
@@ -51,6 +53,7 @@ def guardar_mensaje(
     )
     s.add(msg)
     n = _generar_cotizaciones(msg)
+    msg.revisado = not (origen == "evolution" and n == 0)
     return msg, n
 
 

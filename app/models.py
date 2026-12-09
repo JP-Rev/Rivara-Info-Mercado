@@ -35,6 +35,9 @@ class Mensaje(Base):
     texto: Mapped[str] = mapped_column(Text)
     tipo: Mapped[str] = mapped_column(String(20), default="informativo", index=True)  # cotizacion | informativo
     version_parser: Mapped[int] = mapped_column(Integer, default=0)
+    # False = mensaje sin precios que llegó por WhatsApp y nadie revisó todavía:
+    # dispara la alerta en la interfaz. Lo importado nace revisado.
+    revisado: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1", index=True)
     creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     cotizaciones: Mapped[list["Cotizacion"]] = relationship(

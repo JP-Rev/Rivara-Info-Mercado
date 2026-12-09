@@ -48,3 +48,21 @@ class Base(DeclarativeBase):
 def get_session():
     with SessionLocal() as s:
         yield s
+
+
+def migrar() -> None:
+    """Crea tablas nuevas y agrega columnas nuevas a las existentes.
+
+    create_all no agrega columnas a una tabla que ya existe. Las migraciones
+    son solo aditivas (ADD COLUMN con valor por defecto): no tocan datos.
+    """
+    from sqlalchemy import inspect, text
+
+    Base.metadata.create_all(engine)
+    columnas = {c["name"] for c in inspect(engine).get_columns("mensajes")}
+    with engine.begin() as con:
+        if "revisado" not in columnas:
+            # Lo que ya estaba se da por revisado: si no, el historial importado
+            # dispararía miles de alertas.
+            con.execute(text("ALTER TABLE mensajes ADD COLUMN revisado BOOLEAN NOT NULL DEFAULT 1"))
+            con.execute(text("CREATE INDEX IF NOT EXISTS ix_mensajes_revisado ON mensajes (revisado)"))
