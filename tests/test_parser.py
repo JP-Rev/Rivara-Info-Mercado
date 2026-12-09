@@ -189,3 +189,66 @@ def test_gtn_es_gluten_y_fw_al_pie():
     assert [(f["destino"], f["precio"], f["calidad"]) for f in filas] == [
         ("Pilar", 330000, "Gluten 24"), ("Pilar", 370000, "Gluten 26"), ("Cañuelas", 410000, "Gluten 30")]
     assert {(f["grano"], f["plazo_pago"], f["entrega"]) for f in filas} == {("Trigo", "18 días hábiles", "Dic/Ene")}
+
+
+def _fijar(texto):
+    return [f for f in parsear_mensaje(texto, datetime(2026, 12, 3)) if f["modalidad"] == "a_fijar"]
+
+
+def test_a_fijar_con_prima_y_periodo():
+    filas = _fijar("""🌱 *Soja a fijar Disponible / Pase de Campaña!*
+
+🏭  *Fabrica Ros Norte*
+
+📍 *Opción 1 – Ent Disponible*
+. A fijar por mercado comprador ( Plus +15 USD ) del 20/4/27 al 20/5/27
+
+📍 *Opción 2 – Ent Disponible*
+. A fijar por mercado comprador ( Plus +10 usd ) del 1/5/27 al 30/7/27
+
+☝🏻 . *Soja Esquema – Prima a convenir* 🌍""")
+    assert [(f["grano"], f["destino"], f["precio"], f["prima"], f["prima_unidad"], f["referencia"], f["fijacion"], f["entrega"])
+            for f in filas] == [
+        ("Soja", "Rosario Norte", None, 15.0, "USD", "Mercado comprador", "Del 20/4/27 al 20/5/27", "Disponible"),
+        ("Soja", "Rosario Norte", None, 10.0, "USD", "Mercado comprador", "Del 1/5/27 al 30/7/27", "Disponible"),
+    ]
+
+
+def test_a_fijar_formatos():
+    casos = {
+        "🌽  *Maiz Ros Cos* 2️⃣7️⃣\n🛳️  *Ros Nort/Sur!*\n📍. A fijar por Piz Ros hasta Sep 27":
+            ("Maíz", "Rosario Norte/Sur", None, None, "Pizarra Rosario", "Hasta Sep 27"),
+        "🥖 *Trabajamos Trigo Ros a fijar Cos* 2️⃣7️⃣\n🛳️  *Ros Norte/Sur*\n📌. Fix proporcional mensual hasta Dic 27":
+            ("Trigo", "Rosario Norte/Sur", None, None, "Proporcional mensual", "Hasta Dic 27"),
+        "Soja Chivilcoy a fijar mercado moa - 28 dls hasta 30/09/2025 vol 0,5":
+            ("Soja", "Chivilcoy", -28.0, "USD", "Matba/A3", "Hasta 30/09/2025"),
+        "Soja Manuel Ocampo piz ros - 2,5% a fijar piz ros - 2,5% del 1/5 h 30/12 x 20":
+            ("Soja", "Manuel Ocampo", -2.5, "%", "Pizarra Rosario", "Del 1/5 al 30/12"),
+        "🌽 Maiz Ros\n📍. A fijar por Piz Ros desde la entrega hasta Dic 26":
+            ("Maíz", "Rosario", None, None, "Pizarra Rosario", "Desde la entrega hasta Dic 26"),
+        "🌽 Maiz BB\n. A fijar por Piz BB hasta Dic 26":
+            ("Maíz", "Bahía Blanca", None, None, "Pizarra Bahía Blanca", "Hasta Dic 26"),
+    }
+    for texto, esperado in casos.items():
+        f, = _fijar(texto)
+        assert (f["grano"], f["destino"], f["prima"], f["prima_unidad"], f["referencia"], f["fijacion"]) == esperado, texto
+
+
+def test_a_fijar_sin_oferta_no_genera_filas():
+    for texto in (
+        "📌 *Soja Ros EUDR + EPA y/o EUDR+Epa+NUTTS con destino Cofco... Trabajamos oferta a fijar, a pesificar y/o a precio... ( Mostrar Oferta )*",
+        "🥖 *Trabajamos Trigo Ros a fijar Cos* 2️⃣7️⃣",
+        "Trigo chivilcoy  ofrecer a12 x 15/20 ph 76 fus 0,5 tol h 1,5 lib hb4 escudete h 2% de 2 a 8% reb 1 x pto vol 0,3 ent enseguida",
+    ):
+        assert parsear_mensaje(texto, datetime(2026, 12, 3)) == [], texto
+
+
+def test_prima_a_convenir_queda_en_observaciones():
+    f, = _fijar("🥖 Trigo Ros\n. A fijar por piz Ros hasta Dic 27 ( Plus a convenir según lote y Prot )")
+    assert f["prima"] is None and f["observaciones"] == "Plus a convenir según lote y Prot"
+
+
+def test_a_fijar_no_toca_las_filas_con_precio():
+    filas = parsear_mensaje("🌱 SOJA\nGualeguay a fijar Piz Ros + u$s 10 hasta 28-2.\n2024\n340 usd Abril/Mayo", datetime(2023, 10, 1))
+    assert [f["modalidad"] for f in filas] == ["a_fijar", "precio"]
+    assert filas[0]["prima"] == 10.0 and filas[1]["precio"] == 340.0

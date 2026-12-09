@@ -277,3 +277,33 @@ def test_migrar_base_vieja(tmp_path, monkeypatch):
     assert {"revisado", "eliminado", "editado"} <= {c["name"] for c in inspect(db.engine).get_columns("mensajes")}
     fila = sqlite3.connect(ruta).execute("SELECT revisado, eliminado, editado FROM mensajes").fetchone()
     assert fila == (1, 0, 0)
+
+
+def test_negocios_a_fijar_api_y_edicion():
+    url = "/webhook/evolution?token=secreto-test"
+    jid = "5491177777777@s.whatsapp.net"
+    cliente.post(url, json=payload("hola", jid=jid, wa_id="F0"))
+    fuente = next(f for f in cliente.get("/api/fuentes").json() if f["jid"] == jid)
+    cliente.patch(f"/api/fuentes/{fuente['id']}", json={"activo": True})
+    texto = "🌱 Soja\n🏭 Fabrica Ros Norte\n. A fijar por mercado comprador ( Plus +15 USD ) del 20/4/27 al 20/5/27"
+    r = cliente.post(url, json=payload(texto, jid=jid, wa_id="F1")).json()
+    assert r["procesados"][0]["cotizaciones"] == 1
+    d = cliente.get("/api/cotizaciones?modalidad=a_fijar&q=mercado comprador").json()
+    c = next(x for x in d["items"] if x["linea_original"].startswith(". A fijar"))
+    assert c["precio"] is None and c["prima"] == 15 and c["fijacion"] == "Del 20/4/27 al 20/5/27"
+    assert all(x["modalidad"] == "precio" for x in cliente.get("/api/cotizaciones?modalidad=precio").json()["items"])
+    csv = cliente.get("/api/cotizaciones.csv?modalidad=a_fijar").text
+    assert "prima;prima_unidad;referencia;fijacion" in csv and "Del 20/4/27 al 20/5/27" in csv
+
+    # editar: cambia la prima; pasar a precio exige precio y moneda; volver a fijar limpia el precio
+    assert cliente.patch(f"/api/cotizaciones/{c['id']}", json={"prima": 12, "prima_unidad": "usd"}).json()["prima"] == 12
+    assert cliente.patch(f"/api/cotizaciones/{c['id']}", json={"modalidad": "precio"}).status_code == 422
+    r = cliente.patch(f"/api/cotizaciones/{c['id']}", json={"modalidad": "precio", "precio": 330, "moneda": "USD"}).json()
+    assert r["precio"] == 330 and r["prima"] is None and r["fijacion"] is None
+    r = cliente.patch(f"/api/cotizaciones/{c['id']}", json={"modalidad": "a_fijar", "referencia": "Pizarra Rosario"}).json()
+    assert r["precio"] is None and r["moneda"] is None and r["referencia"] == "Pizarra Rosario"
+    # cargar a mano un a fijar sin nada que lo describa
+    assert cliente.post(f"/api/mensajes/{c['mensaje_id']}/cotizaciones", json={"modalidad": "a_fijar"}).status_code == 422
+    nueva = cliente.post(f"/api/mensajes/{c['mensaje_id']}/cotizaciones",
+                         json={"modalidad": "a_fijar", "grano": "Soja", "prima": -2.5, "prima_unidad": "%", "fijacion": "Hasta Dic 26"}).json()
+    assert nueva["prima_unidad"] == "%" and nueva["precio"] is None

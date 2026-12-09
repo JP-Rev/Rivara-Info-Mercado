@@ -187,3 +187,33 @@ def test_horario_y_esperas():
     assert monitor.siguiente_espera(t(20, 30), "conectado", 0) == 8.5 * 3600  # 21:30 queda afuera → 05:00
     assert monitor.siguiente_espera(t(22), "conectado", 0) == 7 * 3600
     assert monitor.siguiente_espera(t(3), "conectado", 0) == 2 * 3600
+
+
+def test_migrar_cotizaciones_viejas(tmp_path, monkeypatch):
+    """Base con precio NOT NULL y sin columnas de a fijar: se reconstruye sin perder filas."""
+    import sqlite3
+    from sqlalchemy import create_engine, inspect
+    from app import db
+    ruta = tmp_path / "vieja.db"
+    con = sqlite3.connect(ruta)
+    con.executescript("""
+    CREATE TABLE mensajes (id INTEGER PRIMARY KEY, huella VARCHAR(64) UNIQUE, origen VARCHAR(20), wa_id VARCHAR(120),
+      chat_jid VARCHAR(120), remitente VARCHAR(200), corredor VARCHAR(200), fecha DATETIME, texto TEXT,
+      tipo VARCHAR(20), version_parser INTEGER, creado_en DATETIME);
+    CREATE TABLE cotizaciones (id INTEGER PRIMARY KEY, mensaje_id INTEGER NOT NULL REFERENCES mensajes(id) ON DELETE CASCADE,
+      fecha DATETIME, corredor VARCHAR(200), grano VARCHAR(40), destino VARCHAR(200), precio NUMERIC(14,2) NOT NULL,
+      precio_hasta NUMERIC(14,2), moneda VARCHAR(3) NOT NULL, plazo_pago VARCHAR(100), entrega VARCHAR(200),
+      cosecha VARCHAR(10), calidad VARCHAR(100), observaciones TEXT, linea_original TEXT);
+    CREATE INDEX ix_cot_fecha ON cotizaciones (fecha);
+    INSERT INTO mensajes (id, huella, origen, fecha, texto, tipo, version_parser) VALUES (1, 'h', 'importacion', '2026-01-01', 'x', 'cotizacion', 4);
+    INSERT INTO cotizaciones (mensaje_id, fecha, grano, precio, moneda, linea_original) VALUES (1, '2026-01-01', 'Soja', 330, 'USD', 'x');
+    INSERT INTO cotizaciones (mensaje_id, fecha, grano, precio, moneda, linea_original) VALUES (1, '2026-01-01', 'Maíz', 180000, 'ARS', 'y');
+    """)
+    con.commit(); con.close()
+    monkeypatch.setattr(db, "engine", create_engine(f"sqlite:///{ruta}"))
+    db.migrar()
+    db.migrar()  # la segunda no hace nada
+    cols = {c["name"]: c for c in inspect(db.engine).get_columns("cotizaciones")}
+    assert cols["precio"]["nullable"] and {"modalidad", "prima", "referencia", "fijacion"} <= set(cols)
+    filas = sqlite3.connect(ruta).execute("SELECT grano, precio, moneda, modalidad FROM cotizaciones ORDER BY id").fetchall()
+    assert filas == [("Soja", 330, "USD", "precio"), ("Maíz", 180000, "ARS", "precio")]

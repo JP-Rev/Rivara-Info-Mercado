@@ -72,3 +72,36 @@ def migrar() -> None:
             con.execute(text("CREATE INDEX IF NOT EXISTS ix_mensajes_eliminado ON mensajes (eliminado)"))
         if "editado" not in columnas:
             con.execute(text("ALTER TABLE mensajes ADD COLUMN editado BOOLEAN NOT NULL DEFAULT 0"))
+
+    _migrar_cotizaciones_a_fijar()
+
+
+def _migrar_cotizaciones_a_fijar() -> None:
+    """Negocios a fijar: precio y moneda pasan a admitir vacío, y se suman
+    modalidad, prima, referencia y fijación.
+
+    SQLite no deja quitar un NOT NULL con ALTER: se arma la tabla nueva, se
+    copian las filas y se borra la vieja, todo en una transacción (si algo
+    falla, queda como estaba).
+    """
+    from sqlalchemy import inspect, text
+
+    from .models import Cotizacion
+
+    cols = {c["name"]: c for c in inspect(engine).get_columns("cotizaciones")}
+    if not cols["precio"]["nullable"] or "modalidad" not in cols:
+        with engine.begin() as con:
+            con.execute(text("ALTER TABLE cotizaciones RENAME TO cotizaciones_vieja"))
+            indices = con.execute(text(
+                "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='cotizaciones_vieja'"
+                " AND name NOT LIKE 'sqlite_autoindex%'")).scalars().all()
+            for nombre in indices:
+                con.execute(text(f'DROP INDEX "{nombre}"'))
+            Cotizacion.__table__.create(con)
+            comunes = ", ".join(c for c in cols if c in Cotizacion.__table__.c)
+            con.execute(text(f"INSERT INTO cotizaciones ({comunes}) SELECT {comunes} FROM cotizaciones_vieja"))
+            antes = con.execute(text("SELECT count(*) FROM cotizaciones_vieja")).scalar()
+            despues = con.execute(text("SELECT count(*) FROM cotizaciones")).scalar()
+            if antes != despues:
+                raise RuntimeError(f"migración de cotizaciones: {antes} filas antes y {despues} después")
+            con.execute(text("DROP TABLE cotizaciones_vieja"))

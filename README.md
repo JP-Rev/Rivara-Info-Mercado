@@ -38,6 +38,11 @@ WhatsApp ──► Evolution API (1015) ──webhook──► Info Mercado (101
   Solo se guardan mensajes de fuentes **activas** (así no se almacenan chats personales).
 - **Reprocesar**: como el original se guarda siempre, cuando se mejora el parser se
   regeneran todas las cotizaciones (botón en *Fuentes*).
+- **Negocios a fijar**: las líneas sin precio firme ("A fijar por Piz Ros ( Plus +15 USD )
+  del 20/4/27 al 20/5/27") se guardan como cotización con `modalidad = a_fijar`, sin
+  precio, con **prima** (USD o %), **referencia** (pizarra, mercado comprador, Matba/A3,
+  proporcional) y **período de fijación**. Filtro *Tipo* en Cotizaciones y columnas
+  propias en el CSV. Solo se crea la fila si la línea trae al menos uno de esos datos.
 
 Probado con 4 chats reales (~50.000 mensajes): 41.800 mensajes con precios → ~150.000 cotizaciones.
 

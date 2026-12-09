@@ -62,15 +62,21 @@ class Cotizacion(Base):
     corredor: Mapped[str | None] = mapped_column(String(200))
     grano: Mapped[str | None] = mapped_column(String(40))
     destino: Mapped[str | None] = mapped_column(String(200))
-    precio: Mapped[float] = mapped_column(Numeric(14, 2))
+    # Vacíos en los negocios a fijar: el precio sale después de la referencia.
+    precio: Mapped[float | None] = mapped_column(Numeric(14, 2))
     precio_hasta: Mapped[float | None] = mapped_column(Numeric(14, 2))
-    moneda: Mapped[str] = mapped_column(String(3))
+    moneda: Mapped[str | None] = mapped_column(String(3))
     plazo_pago: Mapped[str | None] = mapped_column(String(100))
     entrega: Mapped[str | None] = mapped_column(String(200))
     cosecha: Mapped[str | None] = mapped_column(String(10))
     calidad: Mapped[str | None] = mapped_column(String(100))
     observaciones: Mapped[str | None] = mapped_column(Text)
     linea_original: Mapped[str] = mapped_column(Text)
+    modalidad: Mapped[str] = mapped_column(String(10), default="precio", server_default="precio", index=True)
+    prima: Mapped[float | None] = mapped_column(Numeric(10, 2))      # a fijar: +15 / -2,5
+    prima_unidad: Mapped[str | None] = mapped_column(String(4))      # USD | %
+    referencia: Mapped[str | None] = mapped_column(String(100))      # Pizarra Rosario, Mercado comprador…
+    fijacion: Mapped[str | None] = mapped_column(String(100))        # Del 20/4/27 al 20/5/27, Hasta Dic 26
 
     mensaje: Mapped[Mensaje] = relationship(back_populates="cotizaciones")
 

@@ -36,7 +36,7 @@ from .diccionarios import (
     UNIDADES_NO_PRECIO,
 )
 
-VERSION_PARSER = 4
+VERSION_PARSER = 5
 
 USD_MIN, USD_MAX = 60, 3000  # USD/tn razonables (descarta primas "+8 usd" y variaciones)
 ARS_MIN, ARS_MAX = 10_000, 20_000_000
@@ -272,8 +272,8 @@ def tokenizar(s: str) -> list[Tok]:
 class Cotizacion:
     grano: str | None
     destino: str | None
-    precio: float
-    moneda: str
+    precio: float | None          # None en los negocios a fijar
+    moneda: str | None
     precio_hasta: float | None = None
     plazo_pago: str | None = None
     entrega: str | None = None
@@ -281,6 +281,11 @@ class Cotizacion:
     calidad: str | None = None
     observaciones: str | None = None
     linea_original: str = ""
+    modalidad: str = "precio"      # precio | a_fijar
+    prima: float | None = None     # a fijar: +15 (USD) o -2,5 (%) sobre la referencia
+    prima_unidad: str | None = None  # USD | %
+    referencia: str | None = None  # a fijar: "Pizarra Rosario", "Mercado comprador"…
+    fijacion: str | None = None    # a fijar: período, "Del 20/4/27 al 20/5/27", "Hasta Dic 26"
 
     def dict(self) -> dict:
         return asdict(self)
@@ -635,6 +640,119 @@ def _calidad_corta(cal: str, grano: str | None) -> str:
     return f"Grado {m.group(1)}" if m else cal
 
 
+# --------------------------------------------------------------------------- a fijar
+# "A fijar por Piz Ros hasta Dic 26", "A fijar por mercado comprador ( Plus +15
+# USD ) del 20/4/27 al 20/5/27", "Fix proporcional mensual hasta Dic 27",
+# "Soja Chivilcoy a fijar prop - usd24 por mercado MOA hasta 31/10/24".
+# No tienen precio: se guardan la prima, la referencia y el período de fijación.
+
+_RE_FIJAR = re.compile(r"\b(?:a_fijar|fijar|fix|fijacion)\b")
+_PIZARRAS = {"ros": "Rosario", "rosario": "Rosario", "bb": "Bahía Blanca", "bahia": "Bahía Blanca",
+             "bahia blanca": "Bahía Blanca", "qq": "Quequén", "quequen": "Quequén",
+             "cba": "Córdoba", "cordoba": "Córdoba"}
+_RE_REF_PIZARRA = re.compile(r"\bpiz(?:arra)?\.?(?:\s+(bahia blanca|ros(?:ario)?|bb|bahia|qq|quequen|cba|cordoba)\b)?")
+_RE_REF_MERCADO = re.compile(r"\b(?:mercado|mkt|mdo)\.?\s+comprador\b(?:\s+ros(?:ario)?\b)?")
+_RE_REF_MATBA = re.compile(r"\b(?:mercado\s+)?(?:moa|matba|a3)\b")
+_RE_REF_PROP = re.compile(r"\bprop(?:orcional)?\.?(\s+mensual)?\b")
+_F = r"\d{1,2}/\d{1,2}(?:/\d{2,4})?"
+_M = (r"(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre"
+      r"|ene|feb|mar|mzo|abr|may|jun|jul|ago|agos|agost|sep|sept|set|oct|nov|dic)\.?(?:\s+\d{2,4}\b)?")
+_RE_PERIODO_DEL = re.compile(rf"\bdel?\s+({_F})\s+(?:al|a|h|hasta)\s+({_F})")
+_RE_PERIODO_HASTA = re.compile(rf"(?:\bdesde\s+(la\s+entrega|{_F}|{_M})\s+)?\b(?:hasta|h)\s+(?:el\s+)?({_F}|{_M})(?![\w/])")
+_RE_PRIMA_PALABRA = re.compile(r"\b(?:plus|prima)\s*:?\s*([+-])?\s*(\d+(?:[.,]\d+)?)\s*(usd|dls|%)?")
+_RE_PRIMA_USD_ANTES = re.compile(r"([+-])\s*(?:usd|dls)\s*(\d+(?:[.,]\d+)?)")
+_RE_PRIMA_SIGNO = re.compile(r"([+-])\s*(\d+(?:[.,]\d+)?)\s*(usd|dls|%)")
+
+
+def _mes_titulo(txt: str) -> str:
+    return " ".join(p.capitalize() if p.isalpha() else p for p in txt.replace(".", "").split())
+
+
+def _periodo(s: str) -> str | None:
+    m = _RE_PERIODO_DEL.search(s)
+    if m:
+        return f"Del {m.group(1)} al {m.group(2)}"
+    m = _RE_PERIODO_HASTA.search(s)
+    if m:
+        hasta = _mes_titulo(m.group(2))
+        if m.group(1):
+            return f"Desde {_mes_titulo(m.group(1)) if 'entrega' not in m.group(1) else 'la entrega'} hasta {hasta}"
+        return f"Hasta {hasta}"
+    return None
+
+
+def _referencia(s: str) -> str | None:
+    partes = []
+    m = _RE_REF_PIZARRA.search(s)
+    if m:
+        partes.append(f"Pizarra {_PIZARRAS[m.group(1)]}" if m.group(1) else "Pizarra")
+    elif _RE_REF_MERCADO.search(s):
+        partes.append("Mercado comprador")
+    elif _RE_REF_MATBA.search(s):
+        partes.append("Matba/A3")
+    m = _RE_REF_PROP.search(s)
+    if m:
+        partes.append("proporcional mensual" if m.group(1) else "proporcional")
+    if not partes:
+        return None
+    ref = ", ".join(partes)
+    return ref[0].upper() + ref[1:]
+
+
+def _prima(textos: list[str]) -> tuple[float | None, str | None]:
+    for t in textos:
+        for rx in (_RE_PRIMA_PALABRA, _RE_PRIMA_USD_ANTES, _RE_PRIMA_SIGNO):
+            m = rx.search(t)
+            if not m:
+                continue
+            if rx is _RE_PRIMA_USD_ANTES:
+                signo, valor, unidad = m.group(1), m.group(2), "usd"
+            else:
+                signo, valor, unidad = m.group(1), m.group(2), m.group(3) or "usd"
+            v = float(valor.replace(",", "."))
+            if v > 200:  # no es una prima: un precio o un volumen
+                continue
+            return (-v if signo == "-" else v), ("%" if unidad == "%" else "USD")
+    return None, None
+
+
+def _fila_a_fijar(linea: str, crudo: str, obs: list[str], ctx: "_Ctx") -> Cotizacion | None:
+    """Una línea "a fijar" sin precio → fila con prima, referencia y período."""
+    m = _RE_FIJAR.search(crudo)
+    if not m:
+        return None
+    prefijo, sufijo = crudo[: m.start()], crudo[m.start():]
+    obs_norm = [normalizar_linea(o)[0] for o in obs]
+    periodo = _periodo(sufijo) or _periodo(" ".join(obs_norm))
+    referencia = _referencia(sufijo) or _referencia(prefijo)
+    prima, unidad = _prima(obs_norm + [sufijo, prefijo])
+    if not (periodo or referencia or prima is not None):
+        return None  # "Trabajamos Trigo a fijar": encabezado, no una oferta
+    # Lo que está antes de "a fijar" puede traer grano, destino y entrega
+    # ("Soja Chivilcoy a fijar…", "Entrega Nov : A fijar…"), sin confundir la
+    # plaza de la pizarra ("piz ros") con el destino.
+    limpio = _RE_REF_MATBA.sub(" ", _RE_REF_MERCADO.sub(" ", _RE_REF_PIZARRA.sub(" ", prefijo)))
+    toks = tokenizar(limpio)
+    granos = [t.valor for t in toks if t.tipo == "grano"]
+    grano = granos[0] if granos else (ctx.grano or _grano_por_emoji(linea))
+    if not grano:
+        return None
+    lugares = [t.valor for t in toks if t.tipo == "lugar"]
+    entregas = [t.valor for t in toks if t.tipo in ("mes", "entrega")]
+    notas = [o for o in obs if not _RE_PRIMA_PALABRA.match(normalizar_linea(o)[0])]
+    if prima is None and not any(re.search(r"\b(?:plus|prima)\b", o) for o in obs_norm) \
+            and re.search(r"\b(?:plus|prima)\b.*\b(?:convenir|consultar)\b", crudo):
+        notas.insert(0, "Prima a convenir")
+    return Cotizacion(
+        grano=grano, destino=lugares[0] if lugares else ctx.destino, precio=None, moneda=None,
+        entrega=" ".join(dict.fromkeys(entregas)) if entregas else (ctx.entrega_default or ctx.entrega_pendiente),
+        cosecha=ctx.cosecha, calidad=ctx.variante,
+        observaciones="; ".join(dict.fromkeys(notas)) or None, linea_original=linea.strip(),
+        modalidad="a_fijar", prima=prima, prima_unidad=unidad if prima is not None else None,
+        referencia=referencia, fijacion=periodo,
+    )
+
+
 def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
     """Devuelve la lista de cotizaciones (dicts) encontradas en un mensaje.
 
@@ -657,7 +775,8 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
             continue
         con_emoji_lugar = any(e in linea for e in EMOJIS_LUGAR)
         norm, obs = normalizar_linea(linea)
-        norm = _limpiar_no_precios(norm or "")
+        crudo = norm or ""  # antes de limpiar: "- 2,5%" o "+15 usd" son la prima de un a fijar
+        norm = _limpiar_no_precios(crudo)
         if not norm:
             continue
 
@@ -717,6 +836,11 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
             ctx.obs_encabezado = "; ".join(obs) or None
 
         if not tiene_precio:
+            # La fila a fijar se agrega, y la línea sigue valiendo como contexto
+            # igual que antes (no cambia lo que se lee en las líneas con precio).
+            fila = _fila_a_fijar(linea, crudo, obs, ctx)
+            if fila:
+                resultado.append(fila)
             # Encabezado o línea de contexto.
             m_dest = re.search(r"\bdestino:?\s+(.+)$", norm)
             dest = _texto_destino_encabezado(toks, con_emoji_lugar)

@@ -101,6 +101,7 @@
           <div class="rv-campo"><label for="f-grano">Grano</label><select class="rv-select" id="f-grano"><option value="">Todos</option></select></div>
           <div class="rv-campo"><label for="f-destino">Destino</label><input class="rv-input" id="f-destino" list="l-destinos" placeholder="Contiene…"><datalist id="l-destinos"></datalist></div>
           <div class="rv-campo"><label for="f-corredor">Corredor</label><select class="rv-select" id="f-corredor"><option value="">Todos</option></select></div>
+          <div class="rv-campo"><label for="f-modalidad">Tipo</label><select class="rv-select" id="f-modalidad"><option value="">Todos</option><option value="precio">Con precio</option><option value="a_fijar">A fijar</option></select></div>
           <div class="rv-campo"><label for="f-moneda">Moneda</label><select class="rv-select" id="f-moneda"><option value="">Todas</option><option>USD</option><option>ARS</option></select></div>
           <div class="rv-campo"><label for="f-desde">Desde</label><input class="rv-input" type="date" id="f-desde"></div>
           <div class="rv-campo"><label for="f-hasta">Hasta</label><input class="rv-input" type="date" id="f-hasta"></div>
@@ -286,9 +287,14 @@
     <div class="im-form-fila">
       <div class="rv-campo"><label for="k-grano">Grano</label><input class="rv-input" id="k-grano" list="l-granos" autocomplete="off"><datalist id="l-granos"></datalist></div>
       <div class="rv-campo"><label for="k-destino">Destino</label><input class="rv-input" id="k-destino" list="l-destinos" autocomplete="off"></div>
-      <div class="rv-campo"><label for="k-moneda">Moneda</label><select class="rv-select" id="k-moneda"><option>ARS</option><option>USD</option></select></div>
-      <div class="rv-campo"><label for="k-precio">Precio</label><input class="rv-input rv-num" id="k-precio" inputmode="decimal" autocomplete="off" placeholder="Ej.: 410000"></div>
-      <div class="rv-campo"><label for="k-hasta">Precio hasta <small>(rango)</small></label><input class="rv-input rv-num" id="k-hasta" inputmode="decimal" autocomplete="off"></div>
+      <div class="rv-campo"><label for="k-modalidad">Tipo</label><select class="rv-select" id="k-modalidad"><option value="precio">Con precio</option><option value="a_fijar">A fijar</option></select></div>
+      <div class="rv-campo k-solo-fijar"><label for="k-prima">Prima <small>(+/−)</small></label><input class="rv-input rv-num" id="k-prima" inputmode="decimal" autocomplete="off" placeholder="Ej.: 15 o -2,5"></div>
+      <div class="rv-campo k-solo-fijar"><label for="k-prima-u">Prima en</label><select class="rv-select" id="k-prima-u"><option value="USD">USD</option><option value="%">%</option></select></div>
+      <div class="rv-campo k-solo-fijar"><label for="k-ref">Referencia</label><input class="rv-input" id="k-ref" autocomplete="off" maxlength="100" placeholder="Ej.: Pizarra Rosario"></div>
+      <div class="rv-campo k-solo-fijar"><label for="k-fij">Período de fijación</label><input class="rv-input" id="k-fij" autocomplete="off" maxlength="100" placeholder="Ej.: Hasta Dic 27"></div>
+      <div class="rv-campo k-solo-precio"><label for="k-moneda">Moneda</label><select class="rv-select" id="k-moneda"><option>ARS</option><option>USD</option></select></div>
+      <div class="rv-campo k-solo-precio"><label for="k-precio">Precio</label><input class="rv-input rv-num" id="k-precio" inputmode="decimal" autocomplete="off" placeholder="Ej.: 410000"></div>
+      <div class="rv-campo k-solo-precio"><label for="k-hasta">Precio hasta <small>(rango)</small></label><input class="rv-input rv-num" id="k-hasta" inputmode="decimal" autocomplete="off"></div>
       <div class="rv-campo"><label for="k-plazo">Plazo de pago</label><input class="rv-input" id="k-plazo" autocomplete="off" placeholder="Ej.: 18 días hábiles"></div>
       <div class="rv-campo"><label for="k-entrega">Entrega</label><input class="rv-input" id="k-entrega" autocomplete="off" placeholder="Ej.: Dic/Ene"></div>
       <div class="rv-campo"><label for="k-cosecha">Cosecha</label><input class="rv-input" id="k-cosecha" autocomplete="off" maxlength="10" placeholder="Ej.: 25/26"></div>
@@ -373,7 +379,7 @@ $$("#nav .rv-nav-item").forEach((b) => b.onclick = () => mostrar(b.dataset.vista
 function params() {
   const p = new URLSearchParams();
   for (const [k, id] of [["grano", "f-grano"], ["destino", "f-destino"], ["corredor", "f-corredor"],
-    ["moneda", "f-moneda"], ["desde", "f-desde"], ["hasta", "f-hasta"], ["q", "buscador"]]) {
+    ["moneda", "f-moneda"], ["modalidad", "f-modalidad"], ["desde", "f-desde"], ["hasta", "f-hasta"], ["q", "buscador"]]) {
     const v = $("#" + id).value.trim(); if (v) p.set(k, v);
   }
   if ($("#f-ultimas").checked) p.set("ultimas", "true");
@@ -402,7 +408,17 @@ async function cargarResumen() {
   $("#c-ult").textContent = r.ultimo_mensaje ? fechaCorta(r.ultimo_mensaje).slice(0, 5) : "–";
 }
 
+function primaTexto(c) {
+  if (c.prima == null) return "";
+  const v = Number(c.prima), signo = v > 0 ? "+" : v < 0 ? "−" : "";
+  return `${signo}${num(Math.abs(v), Number.isInteger(v) ? 0 : 1)} ${c.prima_unidad === "%" ? "%" : "USD"}`;
+}
 function precioHtml(c) {
+  if (c.modalidad === "a_fijar") {
+    const prima = primaTexto(c) || (/convenir/i.test(c.observaciones || "") ? "Prima a convenir" : "");
+    const extra = [c.referencia, c.fijacion].filter(Boolean).map(esc).join(" · ");
+    return `<span class="rv-chip rv-chip--tint im-fijar">A fijar</span>${prima ? ` <span class="im-prima">${esc(prima)}</span>` : ""}${extra ? `<span class="im-fijar-det">${extra}</span>` : ""}`;
+  }
   const dec = c.moneda === "USD" ? 2 : 0;
   const hasta = c.precio_hasta ? " – " + num(c.precio_hasta, dec) : "";
   return `<small>${c.moneda === "ARS" ? "$" : "USD"}</small>${num(c.precio, dec)}${hasta}`;
@@ -647,23 +663,43 @@ function abrirCot(c, m) {
   $("#k-plazo").value = v.plazo_pago || ""; $("#k-entrega").value = v.entrega || "";
   $("#k-cosecha").value = v.cosecha || ""; $("#k-calidad").value = v.calidad || "";
   $("#k-obs").value = v.observaciones || "";
+  $("#k-modalidad").value = v.modalidad || "precio";
+  $("#k-prima").value = numTexto(v.prima); $("#k-prima-u").value = v.prima_unidad || "USD";
+  $("#k-ref").value = v.referencia || ""; $("#k-fij").value = v.fijacion || "";
+  tipoCot();
   $("#capa-cot").classList.remove("oculto");
-  (c ? $("#k-precio") : $("#k-grano")).focus();
+  (c ? (v.modalidad === "a_fijar" ? $("#k-prima") : $("#k-precio")) : $("#k-grano")).focus();
 }
+function tipoCot() {
+  const fijar = $("#k-modalidad").value === "a_fijar";
+  $$(".k-solo-fijar").forEach((el) => el.classList.toggle("oculto", !fijar));
+  $$(".k-solo-precio").forEach((el) => el.classList.toggle("oculto", fijar));
+}
+$("#k-modalidad").onchange = tipoCot;
 function cerrarCot() { $("#capa-cot").classList.add("oculto"); }
 $("#k-cancelar").onclick = cerrarCot;
 $("#capa-cot").onclick = (e) => { if (e.target === e.currentTarget) cerrarCot(); };
 $("#f-cot").onsubmit = async (e) => {
   e.preventDefault();
   const err = (t) => { $("#k-error").textContent = t; $("#k-error").classList.remove("oculto"); };
-  const precio = aNumero($("#k-precio").value), hasta = aNumero($("#k-hasta").value);
-  if (precio === null || Number.isNaN(precio) || precio <= 0) return err("Ingresá un precio válido, por ejemplo 410000 o 212,5.");
-  if (Number.isNaN(hasta)) return err("El precio «hasta» no es un número.");
+  const modalidad = $("#k-modalidad").value;
   const datos = {
-    grano: $("#k-grano").value, destino: $("#k-destino").value, moneda: $("#k-moneda").value,
-    precio, precio_hasta: hasta, plazo_pago: $("#k-plazo").value, entrega: $("#k-entrega").value,
+    modalidad, grano: $("#k-grano").value, destino: $("#k-destino").value,
+    plazo_pago: $("#k-plazo").value, entrega: $("#k-entrega").value,
     cosecha: $("#k-cosecha").value, calidad: $("#k-calidad").value, observaciones: $("#k-obs").value,
   };
+  if (modalidad === "a_fijar") {
+    const prima = aNumero($("#k-prima").value);
+    if (Number.isNaN(prima)) return err("La prima no es un número. Ejemplos: 15, -10 o 2,5.");
+    Object.assign(datos, { prima, prima_unidad: $("#k-prima-u").value, referencia: $("#k-ref").value, fijacion: $("#k-fij").value });
+    if (prima === null && !datos.referencia.trim() && !datos.fijacion.trim())
+      return err("Para un negocio a fijar completá al menos la prima, la referencia o el período de fijación.");
+  } else {
+    const precio = aNumero($("#k-precio").value), hasta = aNumero($("#k-hasta").value);
+    if (precio === null || Number.isNaN(precio) || precio <= 0) return err("Ingresá un precio válido, por ejemplo 410000 o 212,5.");
+    if (Number.isNaN(hasta)) return err("El precio «hasta» no es un número.");
+    Object.assign(datos, { moneda: $("#k-moneda").value, precio, precio_hasta: hasta });
+  }
   $("#k-guardar").disabled = true;
   try {
     if (cotEditando) await api(`/api/cotizaciones/${cotEditando.id}`, { method: "PATCH", json: datos });
@@ -675,7 +711,7 @@ $("#f-cot").onsubmit = async (e) => {
 };
 
 async function borrarCotizacion(c) {
-  if (!confirm(`¿Eliminar la cotización de ${c.grano || "?"} ${c.destino || ""} (${numTexto(c.precio)} ${c.moneda})?\n\nReprocesar no la vuelve a crear. Se puede deshacer con «Volver a lo que leyó el parser».`)) return;
+  if (!confirm(`¿Eliminar la cotización de ${c.grano || "?"} ${c.destino || ""} (${c.modalidad === "a_fijar" ? "a fijar" : numTexto(c.precio) + " " + c.moneda})?\n\nReprocesar no la vuelve a crear. Se puede deshacer con «Volver a lo que leyó el parser».`)) return;
   try { await api(`/api/cotizaciones/${c.id}`, { method: "DELETE" }); } catch (e) { return fallo(e); }
   avisar("Cotización eliminada.");
   refrescar();

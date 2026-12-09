@@ -122,7 +122,9 @@ def health(s: Session = Depends(get_session)):
 
 
 
-def _filtrar(q, grano, destino, corredor, moneda, desde, hasta, texto):
+def _filtrar(q, grano, destino, corredor, moneda, desde, hasta, texto, modalidad=None):
+    if modalidad in ("precio", "a_fijar"):
+        q = q.where(Cotizacion.modalidad == modalidad)
     if grano:
         q = q.where(Cotizacion.grano == grano)
     if destino:
@@ -137,24 +139,26 @@ def _filtrar(q, grano, destino, corredor, moneda, desde, hasta, texto):
         q = q.where(Cotizacion.fecha < datetime.combine(hasta + timedelta(days=1), datetime.min.time()))
     if texto:
         like = f"%{texto}%"
-        q = q.where(or_(Cotizacion.linea_original.ilike(like), Cotizacion.entrega.ilike(like), Cotizacion.calidad.ilike(like)))
+        q = q.where(or_(Cotizacion.linea_original.ilike(like), Cotizacion.entrega.ilike(like), Cotizacion.calidad.ilike(like),
+                        Cotizacion.referencia.ilike(like), Cotizacion.fijacion.ilike(like)))
     return q
 
 
-def _consulta(grano, destino, corredor, moneda, desde, hasta, texto, ultimas):
-    q = _filtrar(select(Cotizacion), grano, destino, corredor, moneda, desde, hasta, texto)
+def _consulta(grano, destino, corredor, moneda, desde, hasta, texto, ultimas, modalidad=None):
+    q = _filtrar(select(Cotizacion), grano, destino, corredor, moneda, desde, hasta, texto, modalidad)
     if ultimas:
         # Solo la cotización más reciente por corredor + grano + destino + entrega + calidad + moneda.
         rn = (
             func.row_number()
             .over(
                 partition_by=(Cotizacion.corredor, Cotizacion.grano, Cotizacion.destino, Cotizacion.entrega,
-                              Cotizacion.calidad, Cotizacion.moneda, Cotizacion.cosecha),
+                              Cotizacion.calidad, Cotizacion.moneda, Cotizacion.cosecha, Cotizacion.modalidad,
+                              Cotizacion.referencia, Cotizacion.fijacion),
                 order_by=(Cotizacion.fecha.desc(), Cotizacion.id.desc()),
             )
             .label("rn")
         )
-        sub = _filtrar(select(Cotizacion.id, rn), grano, destino, corredor, moneda, desde, hasta, texto).subquery()
+        sub = _filtrar(select(Cotizacion.id, rn), grano, destino, corredor, moneda, desde, hasta, texto, modalidad).subquery()
         q = select(Cotizacion).where(Cotizacion.id.in_(select(sub.c.id).where(sub.c.rn == 1)))
     return q
 
@@ -166,7 +170,7 @@ def _fila(c: Cotizacion, incluir_mensaje: bool = True) -> dict:
         "corredor": c.corredor,
         "grano": c.grano,
         "destino": c.destino,
-        "precio": float(c.precio),
+        "precio": float(c.precio) if c.precio is not None else None,
         "precio_hasta": float(c.precio_hasta) if c.precio_hasta is not None else None,
         "moneda": c.moneda,
         "plazo_pago": c.plazo_pago,
@@ -177,6 +181,11 @@ def _fila(c: Cotizacion, incluir_mensaje: bool = True) -> dict:
         "linea_original": c.linea_original,
         "mensaje_id": c.mensaje_id,
         "editada": c.mensaje.editado,
+        "modalidad": c.modalidad,
+        "prima": float(c.prima) if c.prima is not None else None,
+        "prima_unidad": c.prima_unidad,
+        "referencia": c.referencia,
+        "fijacion": c.fijacion,
     }
     if incluir_mensaje:
         d["mensaje_original"] = c.mensaje.texto
@@ -187,10 +196,10 @@ def _fila(c: Cotizacion, incluir_mensaje: bool = True) -> dict:
 def listar_cotizaciones(
     grano: str | None = None, destino: str | None = None, corredor: str | None = None,
     moneda: str | None = None, desde: date | None = None, hasta: date | None = None,
-    q: str | None = None, ultimas: bool = False, limit: int = 200, offset: int = 0,
-    s: Session = Depends(get_session),
+    q: str | None = None, ultimas: bool = False, modalidad: str | None = None,
+    limit: int = 200, offset: int = 0, s: Session = Depends(get_session),
 ):
-    consulta = _consulta(grano, destino, corredor, moneda, desde, hasta, q, ultimas)
+    consulta = _consulta(grano, destino, corredor, moneda, desde, hasta, q, ultimas, modalidad)
     total = s.scalar(select(func.count()).select_from(consulta.subquery()))
     filas = s.scalars(
         consulta.order_by(Cotizacion.fecha.desc(), Cotizacion.id).limit(min(limit, 1000)).offset(offset)
@@ -202,7 +211,7 @@ def _celda_csv(campo: str, valor):
     """Una celda por línea: Excel agranda la fila entera si el texto trae saltos."""
     if valor is None:
         return ""
-    if campo in ("precio", "precio_hasta"):
+    if campo in ("precio", "precio_hasta", "prima"):
         return str(valor).replace(".", ",")
     if isinstance(valor, str):
         lineas = [l.strip() for l in valor.splitlines() if l.strip()]
@@ -214,13 +223,14 @@ def _celda_csv(campo: str, valor):
 def exportar_csv(
     grano: str | None = None, destino: str | None = None, corredor: str | None = None,
     moneda: str | None = None, desde: date | None = None, hasta: date | None = None,
-    q: str | None = None, ultimas: bool = False, s: Session = Depends(get_session),
+    q: str | None = None, ultimas: bool = False, modalidad: str | None = None, s: Session = Depends(get_session),
 ):
-    consulta = _consulta(grano, destino, corredor, moneda, desde, hasta, q, ultimas).order_by(Cotizacion.fecha.desc())
+    consulta = _consulta(grano, destino, corredor, moneda, desde, hasta, q, ultimas, modalidad).order_by(Cotizacion.fecha.desc())
     buf = io.StringIO()
     buf.write("﻿")  # BOM para que Excel abra bien los acentos
     w = csv.writer(buf, delimiter=";")
-    cols = ["fecha", "corredor", "grano", "destino", "precio", "precio_hasta", "moneda", "plazo_pago",
+    cols = ["fecha", "corredor", "grano", "destino", "modalidad", "precio", "precio_hasta", "moneda",
+            "prima", "prima_unidad", "referencia", "fijacion", "plazo_pago",
             "entrega", "cosecha", "calidad", "observaciones", "linea_original", "mensaje_original"]
     w.writerow(cols)
     for c in s.scalars(consulta.limit(100_000)):
@@ -401,6 +411,11 @@ MONEDAS = ("USD", "ARS")
 
 
 class CotizacionDatos(BaseModel):
+    modalidad: str | None = None
+    prima: float | None = None
+    prima_unidad: str | None = None
+    referencia: str | None = None
+    fijacion: str | None = None
     grano: str | None = None
     destino: str | None = None
     precio: float | None = None
@@ -413,27 +428,48 @@ class CotizacionDatos(BaseModel):
     observaciones: str | None = None
 
 
-_LARGOS = {"grano": 40, "destino": 200, "plazo_pago": 100, "entrega": 200, "cosecha": 10, "calidad": 100}
+_LARGOS = {"grano": 40, "destino": 200, "plazo_pago": 100, "entrega": 200, "cosecha": 10, "calidad": 100,
+           "referencia": 100, "fijacion": 100}
 
 
 def _aplicar(c: Cotizacion, datos: CotizacionDatos) -> None:
+    """Aplica y valida. Con precio: precio y moneda obligatorios. A fijar: sin
+    precio; hace falta al menos la referencia, el período o la prima."""
     cambios = datos.model_dump(exclude_unset=True)
     for campo, valor in cambios.items():
         if isinstance(valor, str):
             valor = valor.strip() or None
             if valor and campo in _LARGOS and len(valor) > _LARGOS[campo]:
                 raise HTTPException(422, f"«{campo}» admite hasta {_LARGOS[campo]} caracteres.")
-        if campo == "moneda":
-            valor = (valor or "").upper()
+        if campo == "modalidad" and valor not in ("precio", "a_fijar"):
+            raise HTTPException(422, "El tipo tiene que ser «precio» o «a_fijar».")
+        if campo == "moneda" and valor is not None:
+            valor = valor.upper()
             if valor not in MONEDAS:
                 raise HTTPException(422, "La moneda tiene que ser USD o ARS.")
-        if campo == "precio" and (valor is None or valor <= 0):
+        if campo == "prima_unidad" and valor is not None:
+            valor = valor.upper()
+            if valor not in ("USD", "%"):
+                raise HTTPException(422, "La prima va en USD o en %.")
+        if campo in ("precio", "precio_hasta") and valor is not None and valor <= 0:
             raise HTTPException(422, "El precio tiene que ser mayor que cero.")
-        if campo == "precio_hasta" and valor is not None and valor <= 0:
-            raise HTTPException(422, "El precio «hasta» tiene que ser mayor que cero.")
         setattr(c, campo, valor)
-    if c.precio_hasta is not None and c.precio is not None and c.precio_hasta < c.precio:
-        raise HTTPException(422, "El precio «hasta» no puede ser menor que el precio.")
+
+    c.modalidad = c.modalidad or "precio"
+    if c.modalidad == "precio":
+        if c.precio is None or not c.moneda:
+            raise HTTPException(422, "Faltan el precio y la moneda.")
+        if c.precio_hasta is not None and c.precio_hasta < c.precio:
+            raise HTTPException(422, "El precio «hasta» no puede ser menor que el precio.")
+        c.prima = c.prima_unidad = c.referencia = c.fijacion = None
+    else:
+        c.precio = c.precio_hasta = c.moneda = None
+        if c.prima is None:
+            c.prima_unidad = None
+        elif not c.prima_unidad:
+            c.prima_unidad = "USD"
+        if not (c.referencia or c.fijacion or c.prima is not None):
+            raise HTTPException(422, "Un negocio a fijar necesita al menos la referencia, el período de fijación o la prima.")
 
 
 @app.patch("/api/cotizaciones/{cotizacion_id}", dependencies=[admin_requerido])
@@ -462,9 +498,7 @@ def agregar_cotizacion(mensaje_id: int, datos: CotizacionDatos, s: Session = Dep
     m = _mensaje_o_404(s, mensaje_id)
     if m.eliminado:
         raise HTTPException(409, "El mensaje está eliminado: restauralo primero.")
-    if datos.precio is None or not datos.moneda:
-        raise HTTPException(422, "Faltan el precio y la moneda.")
-    c = Cotizacion(fecha=m.fecha, corredor=m.corredor, linea_original="(cargada a mano)")
+    c = Cotizacion(fecha=m.fecha, corredor=m.corredor, linea_original="(cargada a mano)", modalidad="precio")
     _aplicar(c, datos)
     m.cotizaciones.append(c)
     m.editado = True
