@@ -43,7 +43,7 @@ services:
       evolution-redis:
         condition: service_started
     ports:
-      - "1013:8080"
+      - "1015:8080"
     # `default` explícito: al declarar networks, Compose lo saca de la red por
     # defecto y dejaría de ver a evolution-db y evolution-redis.
     networks: [default, infomercado]

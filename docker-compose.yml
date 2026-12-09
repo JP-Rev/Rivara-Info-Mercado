@@ -1,5 +1,5 @@
 # Despliegue según docs/contrato-despliegue-apps.md (Rivara-Infraestructura):
-#   código en /srv/infomercado, datos en /storage/infomercado, puerto 1012.
+#   código en /srv/infomercado, datos en /storage/infomercado, puerto 1014.
 #
 #   /srv/deploy-app.sh infomercado https://github.com/JP-Rev/Rivara-Info-Mercado.git
 #
@@ -11,7 +11,7 @@ services:
     image: rivara-infomercado:local
     container_name: infomercado
     ports:
-      - "1012:80"
+      - "1014:80"
     volumes:
       - /storage/infomercado:/data        # el DIRECTORIO, no el archivo .db
     environment:

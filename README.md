@@ -22,7 +22,7 @@ guardados como `informativo` y solo se ven en la pestaña "Mensajes sin precios"
 ## Cómo funciona
 
 ```
-WhatsApp ──► Evolution API (1013) ──webhook──► Info Mercado (1012) ──► SQLite /storage/infomercado
+WhatsApp ──► Evolution API (1015) ──webhook──► Info Mercado (1014) ──► SQLite /storage/infomercado
                                                      │
                                            parser por reglas (sin IA)
                                                      │
@@ -55,8 +55,8 @@ del contrato se respeta igual: un contenedor, puerto 80 interno, SQLite en
 |---|---|
 | Código | `/srv/infomercado` |
 | Datos | `/storage/infomercado/infomercado.db` (+ `-wal`, `-shm`) |
-| Puerto app | **1012** |
-| Evolution API | **1013** (manager web para escanear el QR) — datos en `/storage/evolution` |
+| Puerto app | **1014** |
+| Evolution API | **1015** (manager web para escanear el QR) — datos en `/storage/evolution` |
 | Contenedores | `infomercado`, `evolution-api`, `evolution-db`, `evolution-redis` |
 
 Evolution API v2 no soporta SQLite: trae su propio Postgres, que **solo usa Evolution**
@@ -66,7 +66,7 @@ para guardar la sesión de WhatsApp. La app no lo toca. El webhook viaja por la 
 ### 1. Verificar puertos libres
 
 ```bash
-docker ps --format 'table {{.Names}}\t{{.Ports}}' | grep -E ':(1012|1013)->' || echo "1012 y 1013 libres"
+docker ps --format 'table {{.Names}}\t{{.Ports}}' | grep -E ':(1014|1015)->' || echo "1014 y 1015 libres"
 ```
 
 ### 2. Desplegar la app
@@ -105,7 +105,7 @@ docker ps --filter name=infomercado --format '{{.Names}} {{.Status}}'
 ```
 
 ```bash
-curl -s http://127.0.0.1:1012/api/health
+curl -s http://127.0.0.1:1014/api/health
 ```
 
 ### 3. Desplegar Evolution API
@@ -158,17 +158,17 @@ Crear la instancia (lee la clave del `.env` sin mostrarla; el número va con for
 internacional `549` + área sin 0 + número sin 15):
 
 ```bash
-K=$(sudo grep '^EVOLUTION_API_KEY=' /srv/infomercado/evolution/.env | cut -d= -f2) && curl -s -X POST http://127.0.0.1:1013/instance/create -H "apikey: $K" -H "Content-Type: application/json" -d '{"instanceName":"rivara","integration":"WHATSAPP-BAILEYS","qrcode":true,"number":"5492346568473"}'; unset K
+K=$(sudo grep '^EVOLUTION_API_KEY=' /srv/infomercado/evolution/.env | cut -d= -f2) && curl -s -X POST http://127.0.0.1:1015/instance/create -H "apikey: $K" -H "Content-Type: application/json" -d '{"instanceName":"rivara","integration":"WHATSAPP-BAILEYS","qrcode":true,"number":"5492346568473"}'; unset K
 ```
 
-Escanear el QR: abrir `http://192.168.0.200:1013/manager`, entrar con la
+Escanear el QR: abrir `http://192.168.0.200:1015/manager`, entrar con la
 `EVOLUTION_API_KEY` (verla con `sudo grep EVOLUTION_API_KEY /srv/infomercado/evolution/.env`),
 instancia `rivara` → conectar. En el celular: WhatsApp → Dispositivos vinculados →
 Vincular dispositivo.
 
 ### 5. Activar los corredores
 
-Entrar a `http://192.168.0.200:1012` (usuario `admin`, clave = `APP_PASSWORD` del `.env`).
+Entrar a `http://192.168.0.200:1014` (usuario `admin`, clave = `APP_PASSWORD` del `.env`).
 Cuando un corredor escriba, su chat aparece en **Fuentes**: tildar *Activo* y poner el
 nombre. Si no aparece nada:
 
@@ -180,9 +180,9 @@ docker logs infomercado 2>&1 | tail -30
 
 - **Importar**: WhatsApp → chat → ⋮ → Más → Exportar chat → Sin archivos. Subir el `.txt`
   en la pestaña *Importar* (en *Excluir* poné tu propio nombre como figura en el chat).
-- **Portal**: Admin del portal → nueva app → puerto `1012`.
+- **Portal**: Admin del portal → nueva app → puerto `1014`.
 - **Contrato**: agregar en `docs/contrato-despliegue-apps.md` §1 de Rivara-Infraestructura
-  las filas 1012 (Info Mercado) y 1013 (Evolution API).
+  las filas 1014 (Info Mercado) y 1015 (Evolution API).
 
 ### Actualizar
 
@@ -210,7 +210,7 @@ guarda es la sesión de WhatsApp, y si se pierde se vuelve a escanear el QR. Se 
 - La interfaz y la API piden usuario/clave (HTTP Basic). Sin HTTPS viaja en texto plano:
   usarla solo dentro de la red (ver §11 del contrato).
 - El webhook exige `?token=WEBHOOK_TOKEN`.
-- El puerto 1013 (Evolution) es administrativo: no exponerlo fuera de la red local.
+- El puerto 1015 (Evolution) es administrativo: no exponerlo fuera de la red local.
 - Los `.env` (`/srv/infomercado/.env` y `/srv/infomercado/evolution/.env`) llevan
   `chmod 600` y nunca se suben al repo.
 
