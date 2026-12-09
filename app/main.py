@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import secrets
 from urllib.parse import urlsplit
 from datetime import date, datetime, timedelta
@@ -13,7 +14,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from . import auth, config
@@ -25,6 +26,7 @@ from .whatsapp_export import leer_export
 
 Base.metadata.create_all(engine)
 
+log = logging.getLogger("uvicorn.error")
 app = FastAPI(title="Rivara Info Mercado")
 STATIC = Path(__file__).parent / "static"
 _NO_CACHE = {"Cache-Control": "no-cache"}
@@ -73,6 +75,7 @@ async def webhook_evolution(request: Request, token: str = "", evento: str | Non
             s.add(fuente)
             s.commit()
         if not fuente.activo:
+            log.info("webhook: chat %s inactivo, mensaje descartado (activalo en Fuentes)", fuente.id)
             resultado.append({"wa_id": m["wa_id"], "estado": "ignorado (fuente inactiva)"})
             continue
         msg, n = guardar_mensaje(
@@ -86,6 +89,7 @@ async def webhook_evolution(request: Request, token: str = "", evento: str | Non
             wa_id=m["wa_id"],
         )
         s.commit()
+        log.info("webhook: chat %s → %s, %d cotizaciones", fuente.id, "duplicado" if msg is None else "guardado", n)
         resultado.append({"wa_id": m["wa_id"], "estado": "duplicado" if msg is None else "ok", "cotizaciones": n})
     return {"procesados": resultado}
 
@@ -278,10 +282,19 @@ def cambiar_fuente(fuente_id: int, cambio: FuenteCambio, s: Session = Depends(ge
         raise HTTPException(404)
     if cambio.activo is not None:
         f.activo = cambio.activo
+    actualizadas = 0
     if cambio.corredor is not None:
         f.corredor = cambio.corredor.strip() or None
+        if f.corredor:
+            # El nombre corregido vale también para lo que ya llegó de este chat:
+            # con AUTO_ACTIVAR_FUENTES las filas entran con el nombre de WhatsApp.
+            ids = select(Mensaje.id).where(Mensaje.chat_jid == f.jid)
+            s.execute(update(Mensaje).where(Mensaje.chat_jid == f.jid).values(corredor=f.corredor))
+            actualizadas = s.execute(
+                update(Cotizacion).where(Cotizacion.mensaje_id.in_(ids)).values(corredor=f.corredor)
+            ).rowcount
     s.commit()
-    return {"ok": True}
+    return {"ok": True, "cotizaciones_actualizadas": actualizadas}
 
 
 @app.post("/api/reprocesar", dependencies=[admin_requerido])

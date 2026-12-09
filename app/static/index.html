@@ -375,7 +375,10 @@ async function cargarFuentes() {
       .catch((e) => { el.checked = !el.checked; fallo(e); }));
   $$(".f-corr").forEach((el) => el.onchange = () =>
     api(`/api/fuentes/${el.dataset.id}`, { method: "PATCH", json: { corredor: el.value } })
-      .then(() => avisar("Corredor guardado.")).catch(fallo));
+      .then((r) => { avisar(r.cotizaciones_actualizadas
+        ? `Corredor guardado. ${num(r.cotizaciones_actualizadas)} cotizaciones de este chat pasaron a «${el.value.trim()}».`
+        : "Corredor guardado."); cargarOpciones(); })
+      .catch(fallo));
 }
 $("#b-reprocesar").onclick = async () => {
   if (!confirm("Se vuelven a generar todas las cotizaciones a partir de los mensajes originales. Puede tardar un par de minutos. ¿Continuar?")) return;

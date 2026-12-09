@@ -70,6 +70,11 @@ def test_flujo_webhook_fuente_y_cotizaciones():
 
     assert cliente.post("/api/reprocesar").json() == {"mensajes": 2, "cotizaciones": 2}
 
+    # renombrar el corredor de la fuente corrige también lo ya guardado
+    r = cliente.patch(f"/api/fuentes/{fuente['id']}", json={"corredor": "JV Agra"}).json()
+    assert r["cotizaciones_actualizadas"] == 2
+    assert {i["corredor"] for i in cliente.get("/api/cotizaciones").json()["items"]} == {"JV Agra"}
+
 
 def test_importar_export():
     contenido = (
@@ -160,3 +165,12 @@ def test_gestion_de_usuarios_y_claves():
 
     yo = cliente.get("/api/yo").json()
     assert cliente.patch(f"/api/usuarios/{yo['id']}", json={"es_admin": False}).status_code == 400
+
+
+def test_mensaje_temporal_y_lid():
+    from app.evolution import extraer_mensajes
+    p = payload("x")
+    p["data"]["key"] = {"remoteJid": "123@lid", "remoteJidAlt": "5492346000000@s.whatsapp.net", "fromMe": False, "id": "Z"}
+    p["data"]["message"] = {"ephemeralMessage": {"message": {"extendedTextMessage": {"text": "Soja Rosario 300000"}}}}
+    m = extraer_mensajes(p)[0]
+    assert m["texto"] == "Soja Rosario 300000" and m["chat_jid"] == "5492346000000@s.whatsapp.net"

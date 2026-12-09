@@ -2,15 +2,27 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from .config import TZ
 
+log = logging.getLogger("uvicorn.error")
+
+# Envoltorios con los que WhatsApp manda el mensaje real adentro: mensajes
+# temporales, de una sola vez, etc.
+_ENVOLTORIOS = ("ephemeralMessage", "viewOnceMessage", "viewOnceMessageV2", "viewOnceMessageV2Extension",
+                "documentWithCaptionMessage", "editedMessage")
+
 
 def _texto(message: dict) -> str | None:
     if not message:
         return None
+    for env in _ENVOLTORIOS:
+        interno = (message.get(env) or {}).get("message")
+        if interno:
+            return _texto(interno)
     if message.get("conversation"):
         return message["conversation"]
     for clave in ("extendedTextMessage", "imageMessage", "videoMessage", "documentMessage",
@@ -49,9 +61,16 @@ def extraer_mensajes(payload: dict) -> list[dict]:
         key = d.get("key") or {}
         jid = key.get("remoteJid") or ""
         if key.get("fromMe") or jid == "status@broadcast" or jid.endswith("@newsletter"):
+            log.info("webhook: descartado (propio/estado/canal) %s", jid.split("@")[-1])
             continue
+        # Con la numeración nueva de WhatsApp (@lid) el número real viene aparte.
+        if jid.endswith("@lid") and str(key.get("remoteJidAlt", "")).endswith("@s.whatsapp.net"):
+            jid = key["remoteJidAlt"]
         texto = _texto(d.get("message") or {})
         if not texto or not texto.strip():
+            # Sin contenido del mensaje en el log: solo qué tipo llegó.
+            log.info("webhook: descartado (sin texto) tipo=%s claves=%s", d.get("messageType"),
+                     sorted((d.get("message") or {}).keys()))
             continue
         es_grupo = jid.endswith("@g.us")
         salida.append(
