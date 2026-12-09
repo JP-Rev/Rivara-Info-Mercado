@@ -138,6 +138,7 @@
           <div class="rv-campo"><label for="i-hasta">Hasta</label><input class="rv-input" type="date" id="i-hasta"></div>
           <div class="rv-campo"><label for="i-q">Texto</label><input class="rv-input" id="i-q" placeholder="Contiene…"></div>
           <label class="im-check"><input type="checkbox" id="i-pend"> Solo sin revisar</label>
+          <label class="im-check solo-admin oculto"><input type="checkbox" id="i-elim"> Ver eliminados</label>
           <div class="im-acciones"><button type="submit" class="rv-btn rv-btn--primario">Buscar</button></div>
         </form>
         <div class="im-lista" id="l-informativos"></div>
@@ -229,12 +230,42 @@
     <h3 id="m-titulo">Mensaje sin precios</h3>
     <span class="rv-meta rv-num" id="m-meta"></span>
     <pre class="im-original im-msg-texto" id="m-texto"></pre>
-    <p class="rv-meta">Si tiene precios que no se tomaron, pasáselo a quien mantiene la app para sumar el formato.</p>
+    <p class="rv-meta">Si tiene precios que no se tomaron, podés cargarlos a mano y pasarle el mensaje a quien mantiene la app para sumar el formato.</p>
     <div class="im-dialogo-acciones">
       <button type="button" class="rv-btn rv-btn--secundario" id="m-cerrar">Cerrar</button>
+      <button type="button" class="rv-btn rv-btn--secundario solo-admin oculto" id="m-cargar"><span data-icono="mas" data-tamano="17"></span>Cargar precio</button>
       <button type="button" class="rv-btn rv-btn--primario" id="m-revisado"><span data-icono="chequeo" data-tamano="17"></span>Marcar como revisado</button>
     </div>
   </div>
+</div>
+
+<!-- Editar / agregar una cotización a mano (admin) -->
+<div class="rv-capa oculto" id="capa-cot" role="dialog" aria-modal="true" aria-labelledby="k-titulo">
+  <form class="rv-dialogo im-dialogo-cot" id="f-cot" novalidate>
+    <div>
+      <h3 id="k-titulo">Editar cotización</h3>
+      <span class="rv-meta rv-num" id="k-meta"></span>
+    </div>
+    <details class="im-k-original"><summary>Ver mensaje original</summary><pre class="im-original im-msg-texto" id="k-texto"></pre></details>
+    <div class="im-form-fila">
+      <div class="rv-campo"><label for="k-grano">Grano</label><input class="rv-input" id="k-grano" list="l-granos" autocomplete="off"><datalist id="l-granos"></datalist></div>
+      <div class="rv-campo"><label for="k-destino">Destino</label><input class="rv-input" id="k-destino" list="l-destinos" autocomplete="off"></div>
+      <div class="rv-campo"><label for="k-moneda">Moneda</label><select class="rv-select" id="k-moneda"><option>ARS</option><option>USD</option></select></div>
+      <div class="rv-campo"><label for="k-precio">Precio</label><input class="rv-input rv-num" id="k-precio" inputmode="decimal" autocomplete="off" placeholder="Ej.: 410000"></div>
+      <div class="rv-campo"><label for="k-hasta">Precio hasta <small>(rango)</small></label><input class="rv-input rv-num" id="k-hasta" inputmode="decimal" autocomplete="off"></div>
+      <div class="rv-campo"><label for="k-plazo">Plazo de pago</label><input class="rv-input" id="k-plazo" autocomplete="off" placeholder="Ej.: 18 días hábiles"></div>
+      <div class="rv-campo"><label for="k-entrega">Entrega</label><input class="rv-input" id="k-entrega" autocomplete="off" placeholder="Ej.: Dic/Ene"></div>
+      <div class="rv-campo"><label for="k-cosecha">Cosecha</label><input class="rv-input" id="k-cosecha" autocomplete="off" maxlength="10" placeholder="Ej.: 25/26"></div>
+      <div class="rv-campo"><label for="k-calidad">Calidad / tipo</label><input class="rv-input" id="k-calidad" autocomplete="off" placeholder="Ej.: Gluten 28"></div>
+    </div>
+    <div class="rv-campo"><label for="k-obs">Observaciones</label><input class="rv-input" id="k-obs" autocomplete="off"></div>
+    <p class="rv-meta" id="k-nota">Al guardar, el mensaje queda como <strong>corregido a mano</strong>: reprocesar ya no lo pisa.</p>
+    <p class="rv-nota rv-nota--error oculto" id="k-error" role="alert"></p>
+    <div class="im-dialogo-acciones">
+      <button type="button" class="rv-btn rv-btn--secundario" id="k-cancelar">Cancelar</button>
+      <button type="submit" class="rv-btn rv-btn--primario" id="k-guardar">Guardar</button>
+    </div>
+  </form>
 </div>
 
 <script>
@@ -286,7 +317,8 @@ $("#hamburguesa").onclick = () => menu(true);
 $("#cerrar-menu").onclick = $("#velo").onclick = () => menu(false);
 addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if (!$("#capa-msg").classList.contains("oculto")) cerrarMensaje();
+  if (!$("#capa-cot").classList.contains("oculto")) cerrarCot();
+  else if (!$("#capa-msg").classList.contains("oculto")) cerrarMensaje();
   else if (!$("#capa-clave").classList.contains("oculto")) cerrarDialogo(); else menu(false);
 });
 
@@ -322,6 +354,7 @@ async function cargarOpciones() {
   $("#i-corr").value = ic;
   $("#f-grano").value = g; $("#f-corredor").value = c;
   $("#l-destinos").innerHTML = o.destinos.map((d) => `<option value="${esc(d)}">`).join("");
+  $("#l-granos").innerHTML = [...new Set([...o.granos_catalogo, ...o.granos])].map((g) => `<option value="${esc(g)}">`).join("");
 }
 
 async function cargarResumen() {
@@ -364,8 +397,25 @@ async function cargarCotizaciones() {
       <td class="c-calidad">${esc(c.calidad)}</td>`;
     const det = document.createElement("tr");
     det.className = "im-detalle oculto";
-    det.innerHTML = `<td colspan="9"><div class="im-linea">Línea: <strong>${esc(c.linea_original)}</strong>${c.observaciones ? " · Obs.: " + esc(c.observaciones) : ""}</div>
-      <pre class="im-original">${esc(c.mensaje_original)}</pre></td>`;
+    det.innerHTML = `<td colspan="9"><div class="im-linea">${c.editada ? '<span class="rv-chip rv-chip--tint">Corregida a mano</span> ' : ""}Línea: <strong>${esc(c.linea_original)}</strong>${c.observaciones ? " · Obs.: " + esc(c.observaciones) : ""}</div>
+      <pre class="im-original">${esc(c.mensaje_original)}</pre>
+      ${yo?.es_admin ? `<div class="im-correcciones">
+        <button type="button" class="rv-btn rv-btn--secundario" data-acc="editar"><span data-icono="lapiz" data-tamano="16"></span>Editar</button>
+        <button type="button" class="rv-btn rv-btn--fantasma" data-acc="agregar"><span data-icono="mas" data-tamano="16"></span>Agregar otra de este mensaje</button>
+        <button type="button" class="rv-btn rv-btn--fantasma" data-acc="borrar-cot"><span data-icono="papelera" data-tamano="16"></span>Eliminar esta cotización</button>
+        ${c.editada ? '<button type="button" class="rv-btn rv-btn--fantasma" data-acc="reparsear"><span data-icono="deshacer" data-tamano="16"></span>Volver a lo que leyó el parser</button>' : ""}
+        <button type="button" class="rv-btn rv-btn--peligro" data-acc="borrar-msg"><span data-icono="papelera" data-tamano="16"></span>Eliminar mensaje</button>
+      </div>` : ""}</td>`;
+    pintarIconos(det);
+    det.onclick = (e) => {
+      const b = e.target.closest("[data-acc]"); if (!b) return;
+      const msg = { id: c.mensaje_id, corredor: c.corredor, fecha: c.fecha, texto: c.mensaje_original };
+      if (b.dataset.acc === "editar") abrirCot(c, msg);
+      else if (b.dataset.acc === "agregar") abrirCot(null, msg);
+      else if (b.dataset.acc === "borrar-cot") borrarCotizacion(c);
+      else if (b.dataset.acc === "reparsear") reparsear(c.mensaje_id);
+      else if (b.dataset.acc === "borrar-msg") borrarMensaje(c.mensaje_id);
+    };
     const alternar = () => { det.classList.toggle("oculto"); tr.classList.toggle("im-abierto"); };
     tr.onclick = alternar;
     tr.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); alternar(); } };
@@ -389,7 +439,8 @@ $("#b-csv").onclick = () => { location.href = "/api/cotizaciones.csv?" + params(
 
 // ---- Mensajes sin precios ----
 function paramsInf() {
-  const p = new URLSearchParams({ tipo: "informativo" });
+  // La papelera muestra todo lo eliminado, tenga precios o no.
+  const p = new URLSearchParams($("#i-elim").checked ? { eliminados: "true" } : { tipo: "informativo" });
   for (const [k, id] of [["corredor", "i-corr"], ["desde", "i-desde"], ["hasta", "i-hasta"], ["q", "i-q"]]) {
     const v = $("#" + id).value.trim(); if (v) p.set(k, v);
   }
@@ -397,28 +448,39 @@ function paramsInf() {
   return p;
 }
 
+const mensajesInf = new Map();
 function tarjetaMensaje(m) {
-  return `<article class="rv-card im-mensaje${m.revisado ? "" : " im-pendiente"}" data-id="${m.id}">
+  mensajesInf.set(m.id, m);
+  const admin = yo?.es_admin;
+  return `<article class="rv-card im-mensaje${m.revisado || m.eliminado ? "" : " im-pendiente"}" data-id="${m.id}">
     <div class="im-mensaje-cab">
       <span class="rv-meta rv-num">${esc(fechaCorta(m.fecha))} · ${esc(m.corredor)}</span>
-      ${m.revisado ? "" : `<span class="rv-chip rv-chip--tint"><span class="rv-punto"></span>Sin revisar</span>
-        <button type="button" class="rv-btn rv-btn--fantasma im-revisar" data-id="${m.id}">Marcar como revisado</button>`}
+      ${m.eliminado ? '<span class="rv-chip rv-chip--neutro">Eliminado</span>' : ""}
+      ${m.revisado || m.eliminado ? "" : '<span class="rv-chip rv-chip--tint"><span class="rv-punto"></span>Sin revisar</span>'}
+      <span class="im-mensaje-acciones">
+        ${m.eliminado
+          ? (admin ? '<button type="button" class="rv-btn rv-btn--secundario" data-acc="restaurar"><span data-icono="deshacer" data-tamano="16"></span>Restaurar</button>' : "")
+          : `${m.revisado ? "" : '<button type="button" class="rv-btn rv-btn--fantasma" data-acc="revisar">Marcar como revisado</button>'}
+             ${admin ? `<button type="button" class="rv-btn rv-btn--fantasma" data-acc="cargar"><span data-icono="mas" data-tamano="16"></span>Cargar precio</button>
+             <button type="button" class="rv-btn rv-btn--fantasma im-btn-borrar" data-acc="borrar" aria-label="Eliminar mensaje"><span data-icono="papelera" data-tamano="16"></span>Eliminar</button>` : ""}`}
+      </span>
     </div>
     <pre class="im-original">${esc(m.texto)}</pre></article>`;
 }
 
 async function cargarInformativos(reset = true) {
-  if (reset) { offsetInf = 0; $("#l-informativos").innerHTML = ""; }
+  if (reset) { offsetInf = 0; $("#l-informativos").innerHTML = ""; mensajesInf.clear(); }
   const p = paramsInf(); p.set("limit", 50); p.set("offset", offsetInf);
   let d;
   try { d = await api("/api/mensajes?" + p); } catch (e) { return fallo(e); }
   if (!d.items.length && !offsetInf) {
     const soloHoy = $("#i-desde").value === hoyLocal() && $("#i-hasta").value === hoyLocal();
-    $("#l-informativos").innerHTML = `<p class="rv-card pt-vacio">${soloHoy
+    $("#l-informativos").innerHTML = `<p class="rv-card pt-vacio">${$("#i-elim").checked ? "No hay mensajes eliminados con estos filtros." : soloHoy
       ? "Hoy no llegaron mensajes sin precios. Para ver días anteriores cambiá <strong>Desde</strong> o tocá «Limpiar filtros»."
       : "No hay mensajes sin precios con estos filtros."}</p>`;
   }
   $("#l-informativos").insertAdjacentHTML("beforeend", d.items.map(tarjetaMensaje).join(""));
+  pintarIconos($("#l-informativos"));
   offsetInf += d.items.length;
   $("#p-inf").textContent = d.total ? `${num(offsetInf)} de ${num(d.total)}` : "";
   $("#b-inf-mas").classList.toggle("oculto", offsetInf >= d.total);
@@ -429,8 +491,14 @@ $("#i-q").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preven
 $("#bi-hoy").onclick = () => { $("#i-desde").value = $("#i-hasta").value = hoyLocal(); cargarInformativos(); };
 $("#bi-limpiar").onclick = () => { $("#filtros-inf").reset(); cargarInformativos(); };
 $("#l-informativos").addEventListener("click", (e) => {
-  const b = e.target.closest(".im-revisar"); if (b) revisar(Number(b.dataset.id));
+  const b = e.target.closest("[data-acc]"); if (!b) return;
+  const m = mensajesInf.get(Number(b.closest("[data-id]").dataset.id));
+  if (b.dataset.acc === "revisar") revisar(m.id);
+  else if (b.dataset.acc === "cargar") abrirCot(null, m);
+  else if (b.dataset.acc === "borrar") borrarMensaje(m.id);
+  else if (b.dataset.acc === "restaurar") restaurar(m.id);
 });
+$("#i-elim").onchange = () => cargarInformativos();
 $("#bi-descartar-todas").onclick = async () => {
   if (!confirm("Se marcan como revisados todos los mensajes sin precios pendientes (para todos los usuarios). ¿Continuar?")) return;
   try { const r = await api("/api/alertas/descartar-todas", { method: "POST" }); avisar(`${num(r.descartadas)} mensajes marcados como revisados.`); }
@@ -494,7 +562,8 @@ $("#alertas").addEventListener("click", (e) => {
 async function revisar(id) {
   try { await api(`/api/mensajes/${id}/revisado`, { method: "POST" }); } catch (e) { return fallo(e); }
   document.querySelector(`#l-informativos [data-id="${id}"]`)?.classList.remove("im-pendiente");
-  document.querySelector(`#l-informativos [data-id="${id}"] .im-mensaje-cab`)?.querySelectorAll(".rv-chip, .im-revisar").forEach((x) => x.remove());
+  document.querySelector(`#l-informativos [data-id="${id}"] .im-mensaje-cab`)?.querySelectorAll('.rv-chip, [data-acc="revisar"]').forEach((x) => x.remove());
+  const m = mensajesInf.get(id); if (m) m.revisado = true;
   cerrarMensaje();
   consultarAlertas();
 }
@@ -511,6 +580,92 @@ function abrirMensaje(m) {
 function cerrarMensaje() { $("#capa-msg").classList.add("oculto"); msgAbierto = null; }
 $("#m-cerrar").onclick = cerrarMensaje;
 $("#m-revisado").onclick = () => msgAbierto && revisar(msgAbierto.id);
+$("#m-cargar").onclick = () => { const m = msgAbierto; cerrarMensaje(); abrirCot(null, m); };
+
+// ---- Correcciones a mano (admin) ----
+// "285.000", "285000" y "212,5" valen; el punto de miles se descarta.
+function aNumero(t) {
+  t = t.trim().replace(/\s|\$/g, "");
+  if (!t) return null;
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, "");
+  const n = Number(t.replace(",", "."));
+  return Number.isFinite(n) ? n : NaN;
+}
+const numTexto = (v) => v == null ? "" : String(v).replace(".", ",");
+
+let cotEditando = null, msgCot = null;
+function abrirCot(c, m) {
+  cotEditando = c; msgCot = m;
+  $("#f-cot").reset();
+  $("#k-error").classList.add("oculto");
+  $("#k-titulo").textContent = c ? "Editar cotización" : "Cargar precio a mano";
+  $("#k-meta").textContent = `${m.corredor || "Sin corredor"} · ${fechaCorta(m.fecha)}${c ? " · línea: " + c.linea_original : ""}`;
+  $("#k-texto").textContent = m.texto || "";
+  $(".im-k-original").open = !c;  // al cargar a mano, el original a la vista
+  const v = c || {};
+  $("#k-grano").value = v.grano || ""; $("#k-destino").value = v.destino || "";
+  $("#k-moneda").value = v.moneda || "ARS";
+  $("#k-precio").value = numTexto(v.precio); $("#k-hasta").value = numTexto(v.precio_hasta);
+  $("#k-plazo").value = v.plazo_pago || ""; $("#k-entrega").value = v.entrega || "";
+  $("#k-cosecha").value = v.cosecha || ""; $("#k-calidad").value = v.calidad || "";
+  $("#k-obs").value = v.observaciones || "";
+  $("#capa-cot").classList.remove("oculto");
+  (c ? $("#k-precio") : $("#k-grano")).focus();
+}
+function cerrarCot() { $("#capa-cot").classList.add("oculto"); }
+$("#k-cancelar").onclick = cerrarCot;
+$("#capa-cot").onclick = (e) => { if (e.target === e.currentTarget) cerrarCot(); };
+$("#f-cot").onsubmit = async (e) => {
+  e.preventDefault();
+  const err = (t) => { $("#k-error").textContent = t; $("#k-error").classList.remove("oculto"); };
+  const precio = aNumero($("#k-precio").value), hasta = aNumero($("#k-hasta").value);
+  if (precio === null || Number.isNaN(precio) || precio <= 0) return err("Ingresá un precio válido, por ejemplo 410000 o 212,5.");
+  if (Number.isNaN(hasta)) return err("El precio «hasta» no es un número.");
+  const datos = {
+    grano: $("#k-grano").value, destino: $("#k-destino").value, moneda: $("#k-moneda").value,
+    precio, precio_hasta: hasta, plazo_pago: $("#k-plazo").value, entrega: $("#k-entrega").value,
+    cosecha: $("#k-cosecha").value, calidad: $("#k-calidad").value, observaciones: $("#k-obs").value,
+  };
+  $("#k-guardar").disabled = true;
+  try {
+    if (cotEditando) await api(`/api/cotizaciones/${cotEditando.id}`, { method: "PATCH", json: datos });
+    else await api(`/api/mensajes/${msgCot.id}/cotizaciones`, { method: "POST", json: datos });
+    cerrarCot();
+    avisar(cotEditando ? "Cotización corregida." : "Precio cargado. El mensaje pasó a Cotizaciones.");
+    refrescar();
+  } catch (ex) { err(ex.message); } finally { $("#k-guardar").disabled = false; }
+};
+
+async function borrarCotizacion(c) {
+  if (!confirm(`¿Eliminar la cotización de ${c.grano || "?"} ${c.destino || ""} (${numTexto(c.precio)} ${c.moneda})?\n\nReprocesar no la vuelve a crear. Se puede deshacer con «Volver a lo que leyó el parser».`)) return;
+  try { await api(`/api/cotizaciones/${c.id}`, { method: "DELETE" }); } catch (e) { return fallo(e); }
+  avisar("Cotización eliminada.");
+  refrescar();
+}
+async function borrarMensaje(id) {
+  if (!confirm("¿Eliminar el mensaje completo y todas sus cotizaciones?\n\nQueda en «Mensajes sin precios › Ver eliminados» y se puede restaurar.")) return;
+  let r;
+  try { r = await api(`/api/mensajes/${id}`, { method: "DELETE" }); } catch (e) { return fallo(e); }
+  avisar(r.cotizaciones_borradas ? `Mensaje eliminado junto con ${r.cotizaciones_borradas} cotizaciones.` : "Mensaje eliminado.");
+  refrescar();
+}
+async function restaurar(id) {
+  let r;
+  try { r = await api(`/api/mensajes/${id}/restaurar`, { method: "POST" }); } catch (e) { return fallo(e); }
+  avisar(r.cotizaciones ? `Mensaje restaurado con ${r.cotizaciones} cotizaciones.` : "Mensaje restaurado.");
+  refrescar();
+}
+async function reparsear(id) {
+  if (!confirm("Se descartan las correcciones a mano de este mensaje y se vuelve a lo que lee el parser. ¿Continuar?")) return;
+  try { await api(`/api/mensajes/${id}/reparsear`, { method: "POST" }); } catch (e) { return fallo(e); }
+  avisar("Se volvió a lo que leyó el parser.");
+  refrescar();
+}
+function refrescar() {
+  cargarResumen().catch(() => {}); cargarOpciones().catch(() => {});
+  cargarCotizaciones(); consultarAlertas();
+  if (!document.querySelector('[data-seccion="informativos"]').classList.contains("oculto")) cargarInformativos();
+}
 $("#capa-msg").onclick = (e) => { if (e.target === e.currentTarget) cerrarMensaje(); };
 
 // ---- Fuentes ----

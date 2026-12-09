@@ -20,8 +20,9 @@ from sqlalchemy.orm import Session
 from . import auth, config
 from .db import Base, engine, get_session, migrar
 from .evolution import extraer_mensajes
-from .ingesta import guardar_mensaje, reprocesar
+from .ingesta import generar_cotizaciones, guardar_mensaje, reprocesar
 from .models import Cotizacion, Fuente, Mensaje, Usuario
+from .parser.diccionarios import GRANOS
 from .whatsapp_export import leer_export
 
 migrar()
@@ -162,6 +163,7 @@ def _fila(c: Cotizacion, incluir_mensaje: bool = True) -> dict:
         "observaciones": c.observaciones,
         "linea_original": c.linea_original,
         "mensaje_id": c.mensaje_id,
+        "editada": c.mensaje.editado,
     }
     if incluir_mensaje:
         d["mensaje_original"] = c.mensaje.texto
@@ -183,6 +185,18 @@ def listar_cotizaciones(
     return {"total": total, "items": [_fila(c) for c in filas]}
 
 
+def _celda_csv(campo: str, valor):
+    """Una celda por línea: Excel agranda la fila entera si el texto trae saltos."""
+    if valor is None:
+        return ""
+    if campo in ("precio", "precio_hasta"):
+        return str(valor).replace(".", ",")
+    if isinstance(valor, str):
+        lineas = [l.strip() for l in valor.splitlines() if l.strip()]
+        return " | ".join(lineas)
+    return valor
+
+
 @app.get("/api/cotizaciones.csv", dependencies=[usuario_requerido])
 def exportar_csv(
     grano: str | None = None, destino: str | None = None, corredor: str | None = None,
@@ -198,7 +212,7 @@ def exportar_csv(
     w.writerow(cols)
     for c in s.scalars(consulta.limit(100_000)):
         d = _fila(c)
-        w.writerow([str(d[k]).replace(".", ",") if k in ("precio", "precio_hasta") and d[k] is not None else d[k] for k in cols])
+        w.writerow([_celda_csv(k, d[k]) for k in cols])
     nombre = f"cotizaciones_{date.today():%Y%m%d}.csv"
     return StreamingResponse(
         iter([buf.getvalue()]), media_type="text/csv; charset=utf-8",
@@ -215,13 +229,14 @@ def opciones(s: Session = Depends(get_session)):
         "granos": distintos(Cotizacion.grano),
         "corredores": distintos(Mensaje.corredor),
         "destinos": distintos(Cotizacion.destino),
+        "granos_catalogo": list(GRANOS),
     }
 
 
 @app.get("/api/resumen", dependencies=[usuario_requerido])
 def resumen(s: Session = Depends(get_session)):
     """Cifras de la banda superior."""
-    ultimo = s.scalar(select(func.max(Mensaje.fecha)).where(Mensaje.tipo == "cotizacion"))
+    ultimo = s.scalar(select(func.max(Mensaje.fecha)).where(Mensaje.tipo == "cotizacion", Mensaje.eliminado.is_(False)))
     return {
         "cotizaciones": s.scalar(select(func.count(Cotizacion.id))),
         "corredores": s.scalar(select(func.count(func.distinct(Cotizacion.corredor)))),
@@ -232,14 +247,17 @@ def resumen(s: Session = Depends(get_session)):
 
 def _mensaje(m: Mensaje) -> dict:
     return {"id": m.id, "fecha": m.fecha.isoformat(sep=" ", timespec="minutes"), "corredor": m.corredor,
-            "remitente": m.remitente, "tipo": m.tipo, "texto": m.texto, "origen": m.origen, "revisado": m.revisado}
+            "remitente": m.remitente, "tipo": m.tipo, "texto": m.texto, "origen": m.origen, "revisado": m.revisado,
+            "eliminado": m.eliminado, "editado": m.editado}
 
 
 @app.get("/api/mensajes", dependencies=[usuario_requerido])
 def listar_mensajes(tipo: str | None = None, corredor: str | None = None, desde: date | None = None,
                     hasta: date | None = None, q: str | None = None, pendientes: bool = False,
-                    limit: int = 100, offset: int = 0, s: Session = Depends(get_session)):
-    consulta = select(Mensaje)
+                    eliminados: bool = False, limit: int = 100, offset: int = 0,
+                    s: Session = Depends(get_session)):
+    """Con `eliminados=true` lista la papelera en vez de los mensajes vigentes."""
+    consulta = select(Mensaje).where(Mensaje.eliminado.is_(eliminados))
     if tipo:
         consulta = consulta.where(Mensaje.tipo == tipo)
     if corredor:
@@ -262,7 +280,7 @@ def listar_mensajes(tipo: str | None = None, corredor: str | None = None, desde:
 # consulta cada 30 s desde cualquier pantalla. Descartar es para todos: el
 # mensaje queda revisado (es una bandeja compartida, no una por usuario).
 
-_PENDIENTE = (Mensaje.tipo == "informativo") & Mensaje.revisado.is_(False)
+_PENDIENTE = (Mensaje.tipo == "informativo") & Mensaje.revisado.is_(False) & Mensaje.eliminado.is_(False)
 
 
 @app.get("/api/alertas", dependencies=[usuario_requerido])
@@ -296,8 +314,148 @@ def ver_mensaje(mensaje_id: int, s: Session = Depends(get_session)):
         raise HTTPException(404)
     return {
         "id": m.id, "fecha": m.fecha.isoformat(sep=" ", timespec="minutes"), "corredor": m.corredor,
-        "texto": m.texto, "tipo": m.tipo, "cotizaciones": [_fila(c, False) for c in m.cotizaciones],
+        "texto": m.texto, "tipo": m.tipo, "eliminado": m.eliminado, "editado": m.editado,
+        "cotizaciones": [_fila(c, False) for c in m.cotizaciones],
     }
+
+
+# --------------------------------------------------------------------------- correcciones (admin)
+# Eliminar un mensaje no lo borra: queda en la papelera (se puede restaurar) y
+# conserva su huella para que reimportar el chat no lo traiga de vuelta.
+# Editar, borrar o agregar una cotización marca el mensaje como "editado":
+# reprocesar ya no lo pisa. "Volver al parser" deshace las correcciones.
+
+def _mensaje_o_404(s: Session, mensaje_id: int) -> Mensaje:
+    m = s.get(Mensaje, mensaje_id)
+    if not m:
+        raise HTTPException(404, "El mensaje no existe.")
+    return m
+
+
+def _cotizacion_o_404(s: Session, cotizacion_id: int) -> Cotizacion:
+    c = s.get(Cotizacion, cotizacion_id)
+    if not c:
+        raise HTTPException(404, "La cotización no existe.")
+    if c.mensaje.eliminado:
+        raise HTTPException(409, "El mensaje de esta cotización está eliminado.")
+    return c
+
+
+def _actualizar_tipo(m: Mensaje) -> None:
+    m.tipo = "cotizacion" if m.cotizaciones else "informativo"
+    m.revisado = True  # si alguien lo corrigió, ya lo revisó
+
+
+@app.delete("/api/mensajes/{mensaje_id}", dependencies=[admin_requerido])
+def eliminar_mensaje(mensaje_id: int, s: Session = Depends(get_session)):
+    m = _mensaje_o_404(s, mensaje_id)
+    m.eliminado = True
+    m.revisado = True
+    n = len(m.cotizaciones)
+    m.cotizaciones.clear()
+    s.commit()
+    return {"ok": True, "cotizaciones_borradas": n}
+
+
+@app.post("/api/mensajes/{mensaje_id}/restaurar", dependencies=[admin_requerido])
+def restaurar_mensaje(mensaje_id: int, s: Session = Depends(get_session)):
+    """Saca el mensaje de la papelera y vuelve a leer sus precios con el parser."""
+    m = _mensaje_o_404(s, mensaje_id)
+    m.eliminado = False
+    m.editado = False
+    n = generar_cotizaciones(m)
+    m.revisado = True
+    s.commit()
+    return {"ok": True, "cotizaciones": n}
+
+
+@app.post("/api/mensajes/{mensaje_id}/reparsear", dependencies=[admin_requerido])
+def reparsear_mensaje(mensaje_id: int, s: Session = Depends(get_session)):
+    """Descarta las correcciones a mano y vuelve a lo que lee el parser."""
+    m = _mensaje_o_404(s, mensaje_id)
+    if m.eliminado:
+        raise HTTPException(409, "El mensaje está eliminado: restauralo primero.")
+    m.editado = False
+    n = generar_cotizaciones(m)
+    m.revisado = True
+    s.commit()
+    return {"ok": True, "cotizaciones": n}
+
+
+MONEDAS = ("USD", "ARS")
+
+
+class CotizacionDatos(BaseModel):
+    grano: str | None = None
+    destino: str | None = None
+    precio: float | None = None
+    precio_hasta: float | None = None
+    moneda: str | None = None
+    plazo_pago: str | None = None
+    entrega: str | None = None
+    cosecha: str | None = None
+    calidad: str | None = None
+    observaciones: str | None = None
+
+
+_LARGOS = {"grano": 40, "destino": 200, "plazo_pago": 100, "entrega": 200, "cosecha": 10, "calidad": 100}
+
+
+def _aplicar(c: Cotizacion, datos: CotizacionDatos) -> None:
+    cambios = datos.model_dump(exclude_unset=True)
+    for campo, valor in cambios.items():
+        if isinstance(valor, str):
+            valor = valor.strip() or None
+            if valor and campo in _LARGOS and len(valor) > _LARGOS[campo]:
+                raise HTTPException(422, f"«{campo}» admite hasta {_LARGOS[campo]} caracteres.")
+        if campo == "moneda":
+            valor = (valor or "").upper()
+            if valor not in MONEDAS:
+                raise HTTPException(422, "La moneda tiene que ser USD o ARS.")
+        if campo == "precio" and (valor is None or valor <= 0):
+            raise HTTPException(422, "El precio tiene que ser mayor que cero.")
+        if campo == "precio_hasta" and valor is not None and valor <= 0:
+            raise HTTPException(422, "El precio «hasta» tiene que ser mayor que cero.")
+        setattr(c, campo, valor)
+    if c.precio_hasta is not None and c.precio is not None and c.precio_hasta < c.precio:
+        raise HTTPException(422, "El precio «hasta» no puede ser menor que el precio.")
+
+
+@app.patch("/api/cotizaciones/{cotizacion_id}", dependencies=[admin_requerido])
+def editar_cotizacion(cotizacion_id: int, datos: CotizacionDatos, s: Session = Depends(get_session)):
+    c = _cotizacion_o_404(s, cotizacion_id)
+    _aplicar(c, datos)
+    c.mensaje.editado = True
+    s.commit()
+    return _fila(c)
+
+
+@app.delete("/api/cotizaciones/{cotizacion_id}", dependencies=[admin_requerido])
+def eliminar_cotizacion(cotizacion_id: int, s: Session = Depends(get_session)):
+    c = _cotizacion_o_404(s, cotizacion_id)
+    m = c.mensaje
+    m.cotizaciones.remove(c)
+    m.editado = True
+    _actualizar_tipo(m)
+    s.commit()
+    return {"ok": True, "quedan": len(m.cotizaciones)}
+
+
+@app.post("/api/mensajes/{mensaje_id}/cotizaciones", dependencies=[admin_requerido])
+def agregar_cotizacion(mensaje_id: int, datos: CotizacionDatos, s: Session = Depends(get_session)):
+    """Carga a mano un precio que el parser no tomó."""
+    m = _mensaje_o_404(s, mensaje_id)
+    if m.eliminado:
+        raise HTTPException(409, "El mensaje está eliminado: restauralo primero.")
+    if datos.precio is None or not datos.moneda:
+        raise HTTPException(422, "Faltan el precio y la moneda.")
+    c = Cotizacion(fecha=m.fecha, corredor=m.corredor, linea_original="(cargada a mano)")
+    _aplicar(c, datos)
+    m.cotizaciones.append(c)
+    m.editado = True
+    _actualizar_tipo(m)
+    s.commit()
+    return _fila(c)
 
 
 class FuenteCambio(BaseModel):

@@ -20,7 +20,7 @@ class Fuente(Base):
 
 
 class Mensaje(Base):
-    """Mensaje original, tal cual llegó. Nunca se modifica: es la fuente de verdad."""
+    """Mensaje original, tal cual llegó. El texto nunca se modifica: es la fuente de verdad."""
 
     __tablename__ = "mensajes"
 
@@ -38,6 +38,12 @@ class Mensaje(Base):
     # False = mensaje sin precios que llegó por WhatsApp y nadie revisó todavía:
     # dispara la alerta en la interfaz. Lo importado nace revisado.
     revisado: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1", index=True)
+    # Eliminado por un usuario: no se muestra ni genera cotizaciones, pero se
+    # conserva (con su huella) para poder restaurarlo y para que reimportar el
+    # chat o un reenvío del webhook no lo vuelva a meter.
+    eliminado: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", index=True)
+    # Sus cotizaciones se corrigieron a mano: reprocesar no las toca.
+    editado: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     cotizaciones: Mapped[list["Cotizacion"]] = relationship(

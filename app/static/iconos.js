@@ -15,6 +15,10 @@ const TRAZOS = {
   planilla: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10M3 15h18"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   cerrar: '<path d="M6 6l12 12M18 6L6 18"/>',
+  lapiz: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  papelera: '<path d="M4 7h16M9 7V4.8A.8.8 0 0 1 9.8 4h4.4a.8.8 0 0 1 .8.8V7"/><path d="M6 7l1 12.2A2 2 0 0 0 9 21h6a2 2 0 0 0 2-1.8L18 7M10 11v6M14 11v6"/>',
+  mas: '<path d="M12 5v14M5 12h14"/>',
+  deshacer: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
 };
 
 function icono(clave, tamano = 20) {

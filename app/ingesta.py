@@ -17,7 +17,7 @@ def huella(corredor: str | None, fecha: datetime, texto: str, wa_id: str | None 
     return hashlib.sha256(base.encode("utf-8")).hexdigest()
 
 
-def _generar_cotizaciones(msg: Mensaje) -> int:
+def generar_cotizaciones(msg: Mensaje) -> int:
     filas = parsear_mensaje(msg.texto, msg.fecha)
     msg.cotizaciones.clear()
     for f in filas:
@@ -52,7 +52,7 @@ def guardar_mensaje(
         corredor=corredor, fecha=fecha, texto=texto,
     )
     s.add(msg)
-    n = _generar_cotizaciones(msg)
+    n = generar_cotizaciones(msg)
     msg.revisado = not (origen == "evolution" and n == 0)
     return msg, n
 
@@ -61,18 +61,20 @@ def reprocesar(s: Session, solo_desactualizados: bool = False, desde: datetime |
     """Vuelve a parsear los mensajes guardados (después de mejorar el parser).
 
     Con `desde` solo toca los mensajes de esa fecha en adelante: lo anterior
-    queda como estaba.
+    queda como estaba. Los mensajes eliminados o corregidos a mano no se tocan.
     """
-    q = select(Mensaje)
+    q = select(Mensaje).where(Mensaje.eliminado.is_(False), Mensaje.editado.is_(False))
     if solo_desactualizados:
         q = q.where(Mensaje.version_parser < VERSION_PARSER)
     if desde is not None:
         q = q.where(Mensaje.fecha >= desde)
     if not solo_desactualizados and desde is None:
-        s.execute(delete(Cotizacion))  # todo: más rápido borrar de una vez
+        # Todo: más rápido borrar de una vez (menos lo corregido a mano).
+        s.execute(delete(Cotizacion).where(
+            Cotizacion.mensaje_id.in_(select(Mensaje.id).where(Mensaje.editado.is_(False)))))
     n_msg = n_filas = 0
     for msg in s.scalars(q.execution_options(yield_per=500)):
-        n_filas += _generar_cotizaciones(msg)
+        n_filas += generar_cotizaciones(msg)
         n_msg += 1
         if n_msg % 1000 == 0:
             s.flush()

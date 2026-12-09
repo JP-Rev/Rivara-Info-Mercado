@@ -345,7 +345,27 @@ pre.im-original {
 
 /* Tarjeta de mensaje sin revisar en la lista */
 .im-mensaje-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.im-mensaje-cab .im-revisar { margin-left: auto; }
+.im-mensaje-acciones { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
+.im-mensaje-acciones .rv-btn { padding: 6px 10px; font-size: 13px; }
+.im-btn-borrar:hover:not(:disabled) { color: var(--rv-bordo); }
+
+/* Correcciones a mano */
+.im-correcciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.im-correcciones .rv-btn { padding: 8px 12px; font-size: 13px; }
+.im-correcciones .rv-btn--peligro { margin-left: auto; }
+.im-dialogo-cot { max-width: 720px; max-height: calc(100dvh - 48px); overflow-y: auto; }
+.im-dialogo-cot h3 { margin: 0 0 4px; }
+.im-dialogo-cot .im-form-fila { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); align-items: start; }
+.im-dialogo-cot label small { font-weight: 400; color: var(--rv-texto-2); }
+.im-k-original summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--rv-verde-osc); }
+.im-k-original pre { margin-top: 8px; max-height: 30vh; }
+@media (max-width: 640px) {
+  .im-correcciones .rv-btn--peligro { margin-left: 0; }
+  .im-dialogo-cot { padding: 20px; }
+  .im-dialogo-cot .im-form-fila { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .im-dialogo-cot .im-form-fila .rv-campo:first-child,
+  .im-dialogo-cot .im-form-fila .rv-campo:nth-child(2) { grid-column: 1 / -1; }
+}
 .im-pendiente { box-shadow: inset 4px 0 0 var(--rv-bordo), var(--rv-sombra); }
 
 .im-dialogo-msg { max-width: 620px; max-height: calc(100dvh - 48px); }

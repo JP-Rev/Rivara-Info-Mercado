@@ -136,6 +136,8 @@ def test_permisos_lector():
     assert c.post("/api/reprocesar").status_code == 403
     assert c.get("/api/usuarios").status_code == 403
     assert c.post("/api/importar", files={"archivo": ("a.txt", b"", "text/plain")}).status_code == 403
+    assert c.delete("/api/mensajes/1").status_code == 403
+    assert c.patch("/api/cotizaciones/1", json={"precio": 1}).status_code == 403
 
 
 def test_origen_ajeno_rechazado():
@@ -197,3 +199,81 @@ def test_alertas_de_mensajes_sin_precios():
     assert cliente.get("/api/mensajes?tipo=informativo&q=llueve&desde=2099-01-01").json()["total"] == 0
     assert cliente.post(f"/api/mensajes/{a['items'][0]['id']}/revisado").json() == {"ok": True}
     assert cliente.get("/api/alertas").json()["pendientes"] == 0
+
+
+def test_correcciones_manuales_y_papelera():
+    url = "/webhook/evolution?token=secreto-test"
+    jid = "5491188888888@s.whatsapp.net"
+    cliente.post(url, json=payload("hola", jid=jid, wa_id="E0"))
+    fuente = next(f for f in cliente.get("/api/fuentes").json() if f["jid"] == jid)
+    cliente.patch(f"/api/fuentes/{fuente['id']}", json={"activo": True})
+    cliente.post(url, json=payload("Maiz Timbues 180000 Rosario 185000", jid=jid, wa_id="E1"))
+    cots = [c for c in cliente.get("/api/cotizaciones?grano=Maíz").json()["items"] if c["destino"] == "Timbúes"]
+    assert cots, "el parser debería leer Timbúes"
+    c = cots[0]
+    msg_id = c["mensaje_id"]
+
+    # editar: valida y marca el mensaje como corregido
+    assert cliente.patch(f"/api/cotizaciones/{c['id']}", json={"moneda": "EUR"}).status_code == 422
+    assert cliente.patch(f"/api/cotizaciones/{c['id']}", json={"precio": 0}).status_code == 422
+    r = cliente.patch(f"/api/cotizaciones/{c['id']}", json={"precio": 181000, "plazo_pago": " 30 días "}).json()
+    assert r["precio"] == 181000 and r["plazo_pago"] == "30 días" and r["editada"] is True
+
+    # reprocesar no pisa lo corregido
+    cliente.post("/api/reprocesar")
+    m = cliente.get(f"/api/mensajes/{msg_id}").json()
+    assert m["editado"] and any(x["precio"] == 181000 for x in m["cotizaciones"])
+
+    # borrar una cotización y agregar otra a mano
+    otra = next(x for x in m["cotizaciones"] if x["id"] != c["id"])
+    assert cliente.delete(f"/api/cotizaciones/{otra['id']}").json() == {"ok": True, "quedan": 1}
+    assert cliente.post(f"/api/mensajes/{msg_id}/cotizaciones", json={"grano": "Maíz"}).status_code == 422
+    nueva = cliente.post(f"/api/mensajes/{msg_id}/cotizaciones",
+                         json={"grano": "Maíz", "destino": "San Lorenzo", "precio": 183000, "moneda": "ars"}).json()
+    assert nueva["moneda"] == "ARS" and nueva["linea_original"] == "(cargada a mano)"
+
+    # volver al parser deshace todo
+    assert cliente.post(f"/api/mensajes/{msg_id}/reparsear").json()["cotizaciones"] == 2
+    assert not cliente.get(f"/api/mensajes/{msg_id}").json()["editado"]
+
+    # eliminar: sale de todos lados, va a la papelera y no vuelve con un reenvío
+    antes = cliente.get("/api/cotizaciones").json()["total"]
+    assert cliente.delete(f"/api/mensajes/{msg_id}").json()["cotizaciones_borradas"] == 2
+    assert cliente.get("/api/cotizaciones").json()["total"] == antes - 2
+    assert cliente.post(url, json=payload("Maiz Timbues 180000 Rosario 185000", jid=jid, wa_id="E1")).json()["procesados"][0]["estado"] == "duplicado"
+    cliente.post("/api/reprocesar")
+    assert cliente.get("/api/cotizaciones").json()["total"] == antes - 2
+    papelera = cliente.get("/api/mensajes?eliminados=true").json()["items"]
+    assert [x["id"] for x in papelera] == [msg_id]
+    assert cliente.post(f"/api/mensajes/{msg_id}/cotizaciones", json={"precio": 1, "moneda": "ARS"}).status_code == 409
+
+    # restaurar
+    assert cliente.post(f"/api/mensajes/{msg_id}/restaurar").json()["cotizaciones"] == 2
+    assert cliente.get("/api/cotizaciones").json()["total"] == antes
+
+
+def test_csv_una_fila_por_cotizacion():
+    from app.main import _celda_csv
+    assert _celda_csv("mensaje_original", "TRIGO\n\n#PILAR\n *Gtn 24: $ 330000 ") == "TRIGO | #PILAR | *Gtn 24: $ 330000"
+    assert _celda_csv("precio", 410000.5) == "410000,5" and _celda_csv("calidad", None) == ""
+    filas = cliente.get("/api/cotizaciones.csv").text.splitlines()
+    assert len(filas) == cliente.get("/api/cotizaciones").json()["total"] + 1
+
+
+def test_migrar_base_vieja(tmp_path, monkeypatch):
+    """Una base anterior (sin revisado/eliminado/editado) gana las columnas sin perder datos."""
+    import sqlite3
+    from sqlalchemy import create_engine, inspect
+    from app import db
+    ruta = tmp_path / "vieja.db"
+    con = sqlite3.connect(ruta)
+    con.execute("CREATE TABLE mensajes (id INTEGER PRIMARY KEY, huella VARCHAR(64) UNIQUE, origen VARCHAR(20), wa_id VARCHAR(120),"
+                " chat_jid VARCHAR(120), remitente VARCHAR(200), corredor VARCHAR(200), fecha DATETIME, texto TEXT,"
+                " tipo VARCHAR(20), version_parser INTEGER, creado_en DATETIME)")
+    con.execute("INSERT INTO mensajes (huella, origen, fecha, texto, tipo, version_parser) VALUES ('h', 'importacion', '2026-01-01', 'x', 'informativo', 1)")
+    con.commit(); con.close()
+    monkeypatch.setattr(db, "engine", create_engine(f"sqlite:///{ruta}"))
+    db.migrar()
+    assert {"revisado", "eliminado", "editado"} <= {c["name"] for c in inspect(db.engine).get_columns("mensajes")}
+    fila = sqlite3.connect(ruta).execute("SELECT revisado, eliminado, editado FROM mensajes").fetchone()
+    assert fila == (1, 0, 0)

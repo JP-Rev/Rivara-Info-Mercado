@@ -66,3 +66,9 @@ def migrar() -> None:
             # dispararía miles de alertas.
             con.execute(text("ALTER TABLE mensajes ADD COLUMN revisado BOOLEAN NOT NULL DEFAULT 1"))
             con.execute(text("CREATE INDEX IF NOT EXISTS ix_mensajes_revisado ON mensajes (revisado)"))
+        # Papelera y correcciones a mano: nada eliminado ni editado al migrar.
+        if "eliminado" not in columnas:
+            con.execute(text("ALTER TABLE mensajes ADD COLUMN eliminado BOOLEAN NOT NULL DEFAULT 0"))
+            con.execute(text("CREATE INDEX IF NOT EXISTS ix_mensajes_eliminado ON mensajes (eliminado)"))
+        if "editado" not in columnas:
+            con.execute(text("ALTER TABLE mensajes ADD COLUMN editado BOOLEAN NOT NULL DEFAULT 0"))
