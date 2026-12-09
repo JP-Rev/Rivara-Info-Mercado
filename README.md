@@ -206,6 +206,28 @@ sudo /srv/deploy-app.sh infomercado
 
 Si cambió el parser, tocar **Reprocesar** en *Fuentes* para regenerar las cotizaciones.
 
+## Aviso por mail si se cae WhatsApp
+
+La app consulta cada 2 minutos el estado de la instancia en Evolution API
+(`/instance/connectionState`). Si falla dos veces seguidas manda
+**«WhatsApp desconectado»** con los pasos para volver a vincular el teléfono;
+cuando vuelve, **«WhatsApp reconectado»**. Además manda un **informe periódico**
+(cada 15 días por defecto) con el estado, esté conectado o no: confirma que el
+control y el correo siguen funcionando. Mientras está caído, todos los usuarios
+ven un cartel rojo arriba.
+
+- Destinatarios e intervalo del informe: menú **Configuración** (solo admin),
+  con botón «Enviar mail de prueba» y «Comprobar ahora».
+- El correo sale por el relay `notificador` de Rivara-Infraestructura
+  (`docs/notificaciones.md`): sin credenciales, la app solo se suma a la red
+  Docker `correo`. `MAIL_FROM` tiene que ser la cuenta del relay.
+- Si el mail no sale, se reintenta en el próximo control y el error queda a la
+  vista en Configuración.
+- Variables: `EVOLUTION_API_KEY` (la misma de `evolution/.env`),
+  `EVOLUTION_INSTANCIA`, `EVOLUTION_URL_PUBLICA`, `SMTP_HOST`, `SMTP_PORT`,
+  `MAIL_FROM`; ajustes finos: `MONITOR_INTERVALO_SEG` (120),
+  `MONITOR_FALLOS_PARA_AVISAR` (2).
+
 ## Backups
 
 `backup-apps.sh` toma solo `/storage/infomercado/infomercado.db` con `sqlite3 .backup`

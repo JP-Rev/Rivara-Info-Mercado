@@ -370,3 +370,14 @@ pre.im-original {
 
 .im-dialogo-msg { max-width: 620px; max-height: calc(100dvh - 48px); }
 .im-msg-texto { max-height: 50vh; overflow-y: auto; background: var(--rv-bg); padding: 12px 14px; }
+
+/* Configuración y estado de WhatsApp */
+.im-cfg-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.im-cfg-cab h3 { margin: 0; }
+.im-cfg-detalle { margin: 0; }
+.im-chip-caido { background: var(--rv-bordo); color: #fff; }
+.im-cfg-ancho { grid-column: span 2; }
+.im-cfg-dias { display: flex; align-items: center; gap: 10px; }
+.im-cfg-dias .rv-input { width: 110px; }
+.im-wa-caido strong { margin-right: 4px; }
+@media (max-width: 640px) { .im-cfg-ancho { grid-column: 1 / -1; } }

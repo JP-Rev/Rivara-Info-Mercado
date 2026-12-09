@@ -19,10 +19,25 @@ services:
       WEBHOOK_TOKEN: ${WEBHOOK_TOKEN}
       AUTO_ACTIVAR_FUENTES: ${AUTO_ACTIVAR_FUENTES:-false}
       TZ_MENSAJES: America/Argentina/Buenos_Aires
+      # Control de la conexión de WhatsApp (sin EVOLUTION_API_KEY queda apagado)
+      EVOLUTION_URL: http://evolution-api:8080
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      EVOLUTION_INSTANCIA: ${EVOLUTION_INSTANCIA:-rivara}
+      EVOLUTION_URL_PUBLICA: ${EVOLUTION_URL_PUBLICA:-}
+      # Correo por el relay "notificador" (Rivara-Infraestructura, docs/notificaciones.md)
+      SMTP_HOST: ${SMTP_HOST:-notificador}
+      SMTP_PORT: ${SMTP_PORT:-25}
+      MAIL_FROM: ${MAIL_FROM:-}
+    # `default` explícito: al declarar networks, Compose lo saca de la red por
+    # defecto y Evolution dejaría de llegar al webhook.
+    networks: [default, correo]
     restart: unless-stopped
 
-# Red con nombre fijo para que Evolution API (otro proyecto Compose) llegue a
-# este contenedor como http://infomercado/ sin pasar por el host ni el firewall.
 networks:
+  # Red con nombre fijo para que Evolution API (otro proyecto Compose) llegue a
+  # este contenedor como http://infomercado/ sin pasar por el host ni el firewall.
   default:
     name: infomercado
+  # La del relay de correo. La crea Rivara-Infraestructura (docker network create correo).
+  correo:
+    external: true

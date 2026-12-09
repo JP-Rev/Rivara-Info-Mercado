@@ -108,3 +108,16 @@ class Sesion(Base):
     creada_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     usuario: Mapped[Usuario] = relationship()
+
+
+class Ajuste(Base):
+    """Configuración que se cambia desde la interfaz (clave → valor en texto).
+
+    También guarda el último estado conocido de la conexión con WhatsApp, para
+    que reiniciar el contenedor no repita ni pierda un aviso.
+    """
+
+    __tablename__ = "ajustes"
+
+    clave: Mapped[str] = mapped_column(String(60), primary_key=True)
+    valor: Mapped[str | None] = mapped_column(Text)

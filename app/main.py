@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
+import contextlib
 import io
 import logging
 import secrets
@@ -17,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
-from . import auth, config
+from . import auth, config, correo, monitor
 from .db import Base, engine, get_session, migrar
 from .evolution import extraer_mensajes
 from .ingesta import generar_cotizaciones, guardar_mensaje, reprocesar
@@ -28,7 +30,18 @@ from .whatsapp_export import leer_export
 migrar()
 
 log = logging.getLogger("uvicorn.error")
-app = FastAPI(title="Rivara Info Mercado")
+@contextlib.asynccontextmanager
+async def ciclo_de_vida(_app):
+    # El control de WhatsApp corre dentro de la app (un solo proceso uvicorn).
+    tarea = asyncio.create_task(monitor.bucle()) if config.EVOLUTION_API_KEY else None
+    if tarea is None:
+        log.warning("monitor: EVOLUTION_API_KEY vacío, el control de WhatsApp queda apagado")
+    yield
+    if tarea:
+        tarea.cancel()
+
+
+app = FastAPI(title="Rivara Info Mercado", lifespan=ciclo_de_vida)
 STATIC = Path(__file__).parent / "static"
 _NO_CACHE = {"Cache-Control": "no-cache"}
 
@@ -287,7 +300,9 @@ _PENDIENTE = (Mensaje.tipo == "informativo") & Mensaje.revisado.is_(False) & Men
 def alertas(s: Session = Depends(get_session)):
     total = s.scalar(select(func.count(Mensaje.id)).where(_PENDIENTE))
     ultimos = s.scalars(select(Mensaje).where(_PENDIENTE).order_by(Mensaje.fecha.desc()).limit(5)).all()
-    return {"pendientes": total, "items": [_mensaje(m) for m in ultimos]}
+    wa = monitor.estado(s)
+    return {"pendientes": total, "items": [_mensaje(m) for m in ultimos],
+            "whatsapp": {k: wa[k] for k in ("activo", "estado", "detalle", "caido_desde")}}
 
 
 @app.post("/api/mensajes/{mensaje_id}/revisado", dependencies=[usuario_requerido])
@@ -456,6 +471,66 @@ def agregar_cotizacion(mensaje_id: int, datos: CotizacionDatos, s: Session = Dep
     _actualizar_tipo(m)
     s.commit()
     return _fila(c)
+
+
+# --------------------------------------------------------------------------- configuración (admin)
+
+class ConfiguracionCambio(BaseModel):
+    destinatarios: str | list[str] | None = None
+    informe_dias: int | None = None
+
+
+def _configuracion(s: Session) -> dict:
+    return {
+        "destinatarios": monitor.destinatarios(s),
+        "informe_dias": monitor.informe_dias(s),
+        "correo_configurado": correo.configurado(),
+        "mail_desde": config.MAIL_FROM,
+        "intervalo_seg": config.MONITOR_INTERVALO_SEG,
+        "instancia": config.EVOLUTION_INSTANCIA,
+        "whatsapp": monitor.estado(s),
+    }
+
+
+@app.get("/api/configuracion", dependencies=[admin_requerido])
+def ver_configuracion(s: Session = Depends(get_session)):
+    return _configuracion(s)
+
+
+@app.put("/api/configuracion", dependencies=[admin_requerido])
+def cambiar_configuracion(cambio: ConfiguracionCambio, s: Session = Depends(get_session)):
+    if cambio.destinatarios is not None:
+        try:
+            lista = monitor.normalizar_destinatarios(cambio.destinatarios)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+        monitor.guardar(s, "avisos_destinatarios", ",".join(lista))
+    if cambio.informe_dias is not None:
+        if not 1 <= cambio.informe_dias <= 365:
+            raise HTTPException(422, "El informe periódico va de 1 a 365 días.")
+        monitor.guardar(s, "informe_dias", cambio.informe_dias)
+    s.commit()
+    return _configuracion(s)
+
+
+@app.post("/api/configuracion/probar-mail", dependencies=[admin_requerido])
+def probar_mail(s: Session = Depends(get_session)):
+    if not monitor.destinatarios(s):
+        raise HTTPException(422, "Primero guardá al menos un destinatario.")
+    try:
+        monitor.mail_de_prueba(s)
+    except correo.CorreoNoConfigurado as e:
+        raise HTTPException(503, str(e)) from None
+    except Exception as e:  # noqa: BLE001 — el motivo le sirve al admin
+        raise HTTPException(502, f"El relay no aceptó el mail: {e}") from None
+    return {"ok": True, "destinatarios": monitor.destinatarios(s)}
+
+
+@app.post("/api/configuracion/controlar", dependencies=[admin_requerido])
+def controlar_ahora(s: Session = Depends(get_session)):
+    if not config.EVOLUTION_API_KEY:
+        raise HTTPException(503, "Falta EVOLUTION_API_KEY en el .env de la app: el control está apagado.")
+    return monitor.controlar(s)
 
 
 class FuenteCambio(BaseModel):

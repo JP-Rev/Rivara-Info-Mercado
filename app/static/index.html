@@ -42,6 +42,10 @@
       <button type="button" class="rv-nav-item solo-admin oculto" data-vista="usuarios">
         <span data-icono="llave" data-tamano="21"></span><span class="pt-nav-label">Usuarios</span>
       </button>
+      <button type="button" class="rv-nav-item solo-admin oculto" data-vista="configuracion">
+        <span data-icono="engranaje" data-tamano="21"></span><span class="pt-nav-label">Configuración</span>
+        <span class="im-insignia oculto" id="nav-wa-caido" aria-label="WhatsApp desconectado">!</span>
+      </button>
     </nav>
 
     <div class="rv-card pt-soporte">
@@ -80,6 +84,7 @@
 
     <main class="pt-columna">
       <p class="rv-nota im-aviso oculto" id="aviso" role="status"></p>
+      <p class="rv-nota rv-nota--error im-wa-caido oculto" id="wa-caido" role="alert"></p>
 
       <!-- COTIZACIONES -->
       <section class="pt-columna" data-seccion="cotizaciones">
@@ -200,6 +205,37 @@
           </div>
           <label class="im-check"><input type="checkbox" id="u-admin"> Administrador (importa, activa fuentes y gestiona usuarios)</label>
           <div class="im-acciones"><button type="submit" class="rv-btn rv-btn--primario">Crear usuario</button></div>
+        </form>
+      </section>
+      <!-- CONFIGURACIÓN -->
+      <section class="pt-columna oculto" data-seccion="configuracion">
+        <div class="pt-titulo"><h2>Configuración</h2></div>
+
+        <div class="rv-card im-form">
+          <div class="im-cfg-cab">
+            <h3>Conexión con WhatsApp</h3>
+            <span class="rv-chip" id="cfg-wa-chip">…</span>
+          </div>
+          <p class="im-cfg-detalle" id="cfg-wa-detalle"></p>
+          <p class="rv-meta rv-num" id="cfg-wa-meta"></p>
+          <p class="rv-nota rv-nota--error oculto" id="cfg-wa-apagado">El control está apagado: falta <code>EVOLUTION_API_KEY</code> en el <code>.env</code> de la app.</p>
+          <div class="im-acciones"><button type="button" class="rv-btn rv-btn--secundario" id="cfg-controlar">Comprobar ahora</button></div>
+        </div>
+
+        <form class="rv-card im-form" id="f-cfg">
+          <h3>Avisos por mail</h3>
+          <p class="rv-meta">Se manda un mail <strong>apenas se cae</strong> la conexión con WhatsApp y otro <strong>cuando vuelve</strong>. Además, un informe periódico con el estado, esté conectado o no.</p>
+          <p class="rv-nota rv-nota--error oculto" id="cfg-sin-correo">El envío de correo no está configurado en el servidor: faltan <code>SMTP_HOST</code> y <code>MAIL_FROM</code> en el <code>.env</code> de la app.</p>
+          <div class="im-form-fila">
+            <div class="rv-campo im-cfg-ancho"><label for="cfg-para">Destinatarios</label><input class="rv-input" id="cfg-para" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="nombre@rivara.com.ar"><span class="im-ayuda">Separados por coma. Hasta 10.</span></div>
+            <div class="rv-campo"><label for="cfg-dias">Informe periódico cada</label>
+              <span class="im-cfg-dias"><input class="rv-input rv-num" id="cfg-dias" type="number" min="1" max="365" step="1"><span>días</span></span></div>
+          </div>
+          <p class="rv-nota rv-nota--error oculto" id="cfg-error" role="alert"></p>
+          <div class="im-acciones">
+            <button type="button" class="rv-btn rv-btn--secundario" id="cfg-probar"><span data-icono="sobre" data-tamano="17"></span>Enviar mail de prueba</button>
+            <button type="submit" class="rv-btn rv-btn--primario">Guardar</button>
+          </div>
         </form>
       </section>
     </main>
@@ -329,6 +365,7 @@ function mostrar(vista) {
   if (vista === "informativos") cargarInformativos();
   if (vista === "fuentes") cargarFuentes();
   if (vista === "usuarios") cargarUsuarios();
+  if (vista === "configuracion") cargarConfiguracion();
 }
 $$("#nav .rv-nav-item").forEach((b) => b.onclick = () => mostrar(b.dataset.vista));
 
@@ -516,6 +553,7 @@ async function consultarAlertas() {
   let d;
   try { d = await api("/api/alertas"); } catch { return; }
   pendientesActuales = d.items;
+  pintarWhatsapp(d.whatsapp);
   const n = d.pendientes;
   $("#conteo-alertas").textContent = n > 99 ? "99+" : n;
   $("#conteo-alertas").classList.toggle("oculto", !n);
@@ -667,6 +705,73 @@ function refrescar() {
   if (!document.querySelector('[data-seccion="informativos"]').classList.contains("oculto")) cargarInformativos();
 }
 $("#capa-msg").onclick = (e) => { if (e.target === e.currentTarget) cerrarMensaje(); };
+
+// ---- Conexión con WhatsApp: cartel para todos si se cae ----
+const fechaHora = (iso) => iso ? fechaCorta(iso.replace("T", " ").slice(0, 16)) : "";
+function pintarWhatsapp(wa) {
+  const caido = wa && wa.activo && wa.estado === "caido";
+  $("#wa-caido").classList.toggle("oculto", !caido);
+  $("#nav-wa-caido").classList.toggle("oculto", !caido);
+  if (caido) $("#wa-caido").innerHTML = `<strong>WhatsApp desconectado desde ${esc(fechaHora(wa.caido_desde))}.</strong> No están entrando los mensajes de los corredores. ${esc(wa.detalle || "")}`;
+}
+
+// ---- Configuración (admin) ----
+function pintarConfiguracion(c) {
+  const wa = c.whatsapp;
+  const chip = $("#cfg-wa-chip");
+  const [texto, clase] = !wa.activo ? ["Control apagado", "rv-chip--neutro"]
+    : wa.estado === "conectado" ? ["Conectado", "rv-chip--tint"]
+    : wa.estado === "caido" ? ["Desconectado", "im-chip-caido"] : ["Sin controles todavía", "rv-chip--neutro"];
+  chip.textContent = texto; chip.className = `rv-chip ${clase}`;
+  $("#cfg-wa-detalle").textContent = wa.estado === "conectado" ? `Instancia «${c.instancia}» vinculada.` : (wa.detalle || "");
+  const partes = [];
+  if (wa.ultimo_control) partes.push(`Último control: ${fechaHora(wa.ultimo_control)} (cada ${Math.round(c.intervalo_seg / 60)} min)`);
+  if (wa.estado === "caido" && wa.caido_desde) partes.push(`caído desde ${fechaHora(wa.caido_desde)}`);
+  if (wa.ultimo_informe) partes.push(`último informe: ${fechaHora(wa.ultimo_informe).slice(0, 8)}`);
+  if (wa.error_mail) partes.push(`último error de correo: ${wa.error_mail}`);
+  $("#cfg-wa-meta").textContent = partes.join(" · ");
+  $("#cfg-wa-apagado").classList.toggle("oculto", wa.activo);
+  $("#cfg-controlar").disabled = !wa.activo;
+  $("#cfg-sin-correo").classList.toggle("oculto", c.correo_configurado);
+  $("#cfg-probar").disabled = !c.correo_configurado;
+  pintarWhatsapp(wa);
+}
+async function cargarConfiguracion() {
+  let c;
+  try { c = await api("/api/configuracion"); } catch (e) { return fallo(e); }
+  $("#cfg-para").value = c.destinatarios.join(", ");
+  $("#cfg-dias").value = c.informe_dias;
+  $("#cfg-error").classList.add("oculto");
+  pintarConfiguracion(c);
+}
+const errorCfg = (t) => { $("#cfg-error").textContent = t; $("#cfg-error").classList.remove("oculto"); };
+async function guardarCfg() {
+  $("#cfg-error").classList.add("oculto");
+  const c = await api("/api/configuracion", { method: "PUT", json: { destinatarios: $("#cfg-para").value, informe_dias: Number($("#cfg-dias").value) } });
+  $("#cfg-para").value = c.destinatarios.join(", ");
+  pintarConfiguracion(c);
+  return c;
+}
+$("#f-cfg").onsubmit = async (e) => {
+  e.preventDefault();
+  try { await guardarCfg(); avisar("Configuración guardada."); } catch (ex) { errorCfg(ex.message); }
+};
+$("#cfg-probar").onclick = async () => {
+  const b = $("#cfg-probar"); b.disabled = true;
+  try {
+    await guardarCfg();  // prueba con lo que está escrito, no con lo guardado antes
+    const r = await api("/api/configuracion/probar-mail", { method: "POST" });
+    avisar(`Mail de prueba entregado al relay para ${r.destinatarios.join(", ")}. Revisá la bandeja (y el correo no deseado).`);
+  } catch (ex) { errorCfg(ex.message); } finally { b.disabled = false; }
+};
+$("#cfg-controlar").onclick = async () => {
+  const b = $("#cfg-controlar"); b.disabled = true;
+  try { const wa = await api("/api/configuracion/controlar", { method: "POST" }); cargarConfiguracion();
+    // Si ya está confirmado como caído, lo dice el cartel rojo de arriba.
+    if (wa.estado === "conectado") avisar("WhatsApp conectado.");
+    else if (wa.estado !== "caido") avisar(`Falló el control: ${wa.detalle} Si se repite, se manda el aviso por mail.`, "error"); }
+  catch (ex) { fallo(ex); } finally { b.disabled = false; }
+};
 
 // ---- Fuentes ----
 async function cargarFuentes() {

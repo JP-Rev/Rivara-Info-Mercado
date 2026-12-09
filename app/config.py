@@ -21,3 +21,22 @@ AUTO_ACTIVAR_FUENTES = _bool("AUTO_ACTIVAR_FUENTES", False)
 
 # Zona horaria para convertir el timestamp de WhatsApp a hora local.
 TZ = os.getenv("TZ_MENSAJES", "America/Argentina/Buenos_Aires")
+
+# --- Control de la conexión con WhatsApp (Evolution API) -------------------
+# La app consulta cada tanto el estado de la instancia y avisa por mail si se
+# cae la sesión. Sin EVOLUTION_API_KEY el control queda apagado.
+EVOLUTION_URL = os.getenv("EVOLUTION_URL", "http://evolution-api:8080").rstrip("/")
+EVOLUTION_API_KEY = os.getenv("EVOLUTION_API_KEY", "")
+EVOLUTION_INSTANCIA = os.getenv("EVOLUTION_INSTANCIA", "rivara")
+# Dirección del manager de Evolution que se pone en el mail (la que se abre
+# desde la red de la oficina, no la interna de Docker).
+EVOLUTION_URL_PUBLICA = os.getenv("EVOLUTION_URL_PUBLICA", "").rstrip("/")
+MONITOR_INTERVALO_SEG = max(30, int(os.getenv("MONITOR_INTERVALO_SEG", "120")))
+# Controles fallidos seguidos antes de avisar: evita mails por un corte de segundos.
+MONITOR_FALLOS_PARA_AVISAR = max(1, int(os.getenv("MONITOR_FALLOS_PARA_AVISAR", "2")))
+
+# --- Correo: sale por el relay "notificador" de Rivara-Infraestructura ------
+# Sin usuario ni clave: el relay tiene la única copia de la credencial.
+SMTP_HOST = os.getenv("SMTP_HOST", "")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "25"))
+MAIL_FROM = os.getenv("MAIL_FROM", "")
