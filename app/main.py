@@ -298,8 +298,9 @@ def cambiar_fuente(fuente_id: int, cambio: FuenteCambio, s: Session = Depends(ge
 
 
 @app.post("/api/reprocesar", dependencies=[admin_requerido])
-def api_reprocesar(s: Session = Depends(get_session)):
-    return reprocesar(s)
+def api_reprocesar(desde: date | None = None, s: Session = Depends(get_session)):
+    """Sin `desde` reprocesa todo; con `desde` (AAAA-MM-DD), solo desde ese día."""
+    return reprocesar(s, desde=datetime.combine(desde, datetime.min.time()) if desde else None)
 
 
 @app.post("/api/importar", dependencies=[admin_requerido])

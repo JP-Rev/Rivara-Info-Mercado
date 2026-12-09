@@ -6,6 +6,7 @@ Uso:
 """
 
 import argparse
+from datetime import datetime
 
 from .db import Base, SessionLocal, engine
 from .ingesta import guardar_mensaje, reprocesar
@@ -17,7 +18,8 @@ def main() -> None:
     ap.add_argument("archivos", nargs="*", help="archivos .txt exportados de WhatsApp")
     ap.add_argument("--corredor", default="", help="nombre del corredor (por defecto, el remitente)")
     ap.add_argument("--excluir", action="append", default=[], help="remitente a ignorar (repetible)")
-    ap.add_argument("--reprocesar", action="store_true", help="re-parsear todos los mensajes guardados")
+    ap.add_argument("--reprocesar", action="store_true", help="re-parsear los mensajes guardados")
+    ap.add_argument("--desde", help="con --reprocesar: solo desde esta fecha (AAAA-MM-DD)")
     args = ap.parse_args()
 
     Base.metadata.create_all(engine)
@@ -44,7 +46,8 @@ def main() -> None:
             s.commit()
             print(f"{ruta}: {nuevos} mensajes nuevos, {dup} duplicados, {filas} cotizaciones")
         if args.reprocesar:
-            print("Reprocesado:", reprocesar(s))
+            desde = datetime.strptime(args.desde, "%Y-%m-%d") if args.desde else None
+            print("Reprocesado:", reprocesar(s, desde=desde))
 
 
 if __name__ == "__main__":

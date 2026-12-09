@@ -54,13 +54,19 @@ def guardar_mensaje(
     return msg, n
 
 
-def reprocesar(s: Session, solo_desactualizados: bool = False) -> dict:
-    """Vuelve a parsear los mensajes guardados (después de mejorar el parser)."""
+def reprocesar(s: Session, solo_desactualizados: bool = False, desde: datetime | None = None) -> dict:
+    """Vuelve a parsear los mensajes guardados (después de mejorar el parser).
+
+    Con `desde` solo toca los mensajes de esa fecha en adelante: lo anterior
+    queda como estaba.
+    """
     q = select(Mensaje)
     if solo_desactualizados:
         q = q.where(Mensaje.version_parser < VERSION_PARSER)
-    else:
-        s.execute(delete(Cotizacion))
+    if desde is not None:
+        q = q.where(Mensaje.fecha >= desde)
+    if not solo_desactualizados and desde is None:
+        s.execute(delete(Cotizacion))  # todo: más rápido borrar de una vez
     n_msg = n_filas = 0
     for msg in s.scalars(q.execution_options(yield_per=500)):
         n_filas += _generar_cotizaciones(msg)

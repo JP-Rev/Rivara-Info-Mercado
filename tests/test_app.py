@@ -69,6 +69,10 @@ def test_flujo_webhook_fuente_y_cotizaciones():
     assert "mensaje_original" in csv and "550000,0" in csv
 
     assert cliente.post("/api/reprocesar").json() == {"mensajes": 2, "cotizaciones": 2}
+    # desde una fecha posterior al mensaje: no toca nada y no borra lo anterior
+    assert cliente.post("/api/reprocesar?desde=2099-01-01").json() == {"mensajes": 0, "cotizaciones": 0}
+    assert cliente.post("/api/reprocesar?desde=2020-01-01").json()["mensajes"] == 2
+    assert cliente.get("/api/cotizaciones").json()["total"] == 2
 
     # renombrar el corredor de la fuente corrige también lo ya guardado
     r = cliente.patch(f"/api/fuentes/{fuente['id']}", json={"corredor": "JV Agra"}).json()

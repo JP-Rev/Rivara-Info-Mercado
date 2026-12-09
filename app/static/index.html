@@ -135,7 +135,10 @@
         <div class="pt-titulo">
           <h2>Fuentes</h2>
           <div class="pt-titulo-acciones">
-            <button type="button" class="rv-btn rv-btn--secundario" id="b-reprocesar">Reprocesar todos los mensajes</button>
+            <label class="im-reproc">Reprocesar desde
+              <input class="rv-input" type="date" id="r-desde" aria-label="Reprocesar desde">
+            </label>
+            <button type="button" class="rv-btn rv-btn--secundario" id="b-reprocesar">Reprocesar</button>
           </div>
         </div>
         <p class="rv-nota rv-nota--info">Cada chat (privado o grupo) que le escribe al número conectado aparece acá. Solo se guardan los mensajes de las fuentes <strong>activas</strong>. El corredor es el nombre que se ve en la tabla.</p>
@@ -381,14 +384,18 @@ async function cargarFuentes() {
       .catch(fallo));
 }
 $("#b-reprocesar").onclick = async () => {
-  if (!confirm("Se vuelven a generar todas las cotizaciones a partir de los mensajes originales. Puede tardar un par de minutos. ¿Continuar?")) return;
+  const desde = $("#r-desde").value;
+  const aviso = desde
+    ? `Se vuelven a generar las cotizaciones de los mensajes desde el ${desde.split("-").reverse().join("/")}. Lo anterior queda igual. ¿Continuar?`
+    : "Sin fecha se reprocesan TODOS los mensajes guardados (puede tardar unos minutos). ¿Continuar?";
+  if (!confirm(aviso)) return;
   const b = $("#b-reprocesar"); b.disabled = true; b.textContent = "Procesando…";
   try {
-    const r = await api("/api/reprocesar", { method: "POST" });
+    const r = await api("/api/reprocesar" + (desde ? `?desde=${desde}` : ""), { method: "POST" });
     avisar(`Listo: ${num(r.mensajes)} mensajes → ${num(r.cotizaciones)} cotizaciones.`);
     cargarResumen(); cargarOpciones();
   } catch (e) { fallo(e); }
-  b.disabled = false; b.textContent = "Reprocesar todos los mensajes";
+  b.disabled = false; b.textContent = "Reprocesar";
 };
 
 // ---- Importar ----
@@ -497,6 +504,7 @@ $("#salir").onclick = async () => {
 
   // Por defecto, la última semana: los chats traen años de historia.
   $("#f-desde").value = new Date(hoy - 7 * 864e5).toISOString().slice(0, 10);
+  $("#r-desde").value = $("#f-desde").value;
   try { await Promise.all([cargarOpciones(), cargarResumen()]); } catch (e) { fallo(e); }
   cargarCotizaciones();
 })();
