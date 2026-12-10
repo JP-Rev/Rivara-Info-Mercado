@@ -95,7 +95,9 @@
       sinRef.textContent = `Sin km en la planilla (no se calcula el flete): ${d.sin_referencia.join(", ")}.`;
       sinRef.className = "rv-nota rv-nota--info";
     } else sinRef.classList.add("oculto");
-    $("#md-nota").textContent = `Mejor precio del día por destino, en pesos (los de dólares, con el dólar BNA del día). Flete con la tarifa «${a.tarifa || "sin cargar"}» según los km desde ${a.origen}. Neto productor = precio − flete − comisión. Tocá un destino para ver los precios de cada corredor.`;
+    const gl = d.gluten && (d.gluten.desde != null || d.gluten.hasta != null)
+      ? `Gluten ${d.gluten.desde ?? "–"} a ${d.gluten.hasta ?? "–"}${d.gluten.sin_dato ? " (más los precios sin gluten indicado)" : ""}. ` : "";
+    $("#md-nota").textContent = gl + `Mejor precio del día por destino, en pesos (los de dólares, con el dólar BNA del día). Flete con la tarifa «${a.tarifa || "sin cargar"}» según los km desde ${a.origen}. Neto productor = precio − flete − comisión. Tocá un destino para ver los precios de cada corredor.`;
 
     const i = d.fechas.indexOf(d.fecha);
     $("#md-ant").disabled = i < 0 || i >= d.fechas.length - 1;
@@ -108,9 +110,18 @@
     if (g) p.set("grano", g);
     if (fecha) p.set("fecha", fecha);
     p.set("solo_disponible", $("#md-disponible").checked);
+    if (g === "Trigo" || !g) {
+      const gd = $("#md-gl-desde").value, gh = $("#md-gl-hasta").value;
+      if (gd) p.set("gluten_desde", gd);
+      if (gh) p.set("gluten_hasta", gh);
+      p.set("sin_gluten", $("#md-gl-sin").checked);
+    }
     try { datos = await api(`/api/mercado-diario?${p}`); } catch (e) { return fallo(e); }
     $("#md-grano").innerHTML = datos.granos.map((x) => `<option${x === datos.grano ? " selected" : ""}>${esc(x)}</option>`).join("");
     $("#md-fecha").value = datos.fecha || "";
+    $$(".md-gluten").forEach((el) => el.classList.toggle("oculto", datos.grano !== "Trigo"));
+    const gl = datos.gluten;
+    $("#md-gl-sin").disabled = !gl || (gl.desde == null && gl.hasta == null);
     if (datos.fechas.length) { $("#md-fecha").max = datos.fechas[0]; $("#md-fecha").min = datos.fechas[datos.fechas.length - 1]; }
     pintar();
   }
@@ -118,6 +129,7 @@
   $("#md-grano").onchange = () => { abiertos = new Set(); cargar(); };
   $("#md-fecha").onchange = () => { abiertos = new Set(); cargar($("#md-fecha").value); };
   $("#md-disponible").onchange = () => cargar(datos?.fecha);
+  ["#md-gl-desde", "#md-gl-hasta", "#md-gl-sin"].forEach((id) => { $(id).onchange = () => cargar(datos?.fecha); });
   $("#md-ant").onclick = () => { const i = datos.fechas.indexOf(datos.fecha); if (i >= 0 && i < datos.fechas.length - 1) cargar(datos.fechas[i + 1]); };
   $("#md-sig").onclick = () => { const i = datos.fechas.indexOf(datos.fecha); if (i > 0) cargar(datos.fechas[i - 1]); };
   $("#md-tabla").onclick = (e) => {

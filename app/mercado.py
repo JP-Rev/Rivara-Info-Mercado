@@ -259,6 +259,26 @@ def _es_disponible(entrega: str | None, d: date) -> bool:
     return not meses or _MESES[d.month - 1] in meses
 
 
+# "Gluten 24", "Gluten 24 mín.", "G26", "HB4 Gluten 28": el número de gluten de la calidad.
+_RE_GLUTEN = re.compile(r"\b(?:gluten|glut|gl|gtn|g)\.?\s*(\d{2})\b", re.IGNORECASE)
+
+
+def gluten(calidad: str | None) -> int | None:
+    m = _RE_GLUTEN.search(calidad or "")
+    return int(m.group(1)) if m and 15 <= int(m.group(1)) <= 45 else None
+
+
+def _pasa_gluten(calidad: str | None, filtro: tuple | None) -> bool:
+    """filtro = (desde, hasta, incluir_sin_dato). Sin desde ni hasta, pasa todo."""
+    if not filtro or (filtro[0] is None and filtro[1] is None):
+        return True
+    desde, hasta, incluir_sin = filtro
+    g = gluten(calidad)
+    if g is None:
+        return incluir_sin
+    return (desde is None or g >= desde) and (hasta is None or g <= hasta)
+
+
 def _tc(s: Session, d: date, tipo: str) -> tuple[date, float] | None:
     fila = s.scalars(select(Dolar).where(Dolar.fecha <= d).order_by(Dolar.fecha.desc()).limit(1)).first()
     if not fila:
@@ -291,7 +311,8 @@ def _sin_extremos(ofertas: list[dict]) -> list[dict]:
     return [o for o in ofertas if o["ars"] is None or m / 2 <= o["ars"] <= m * 2]
 
 
-def _ofertas_del_dia(s: Session, grano: str, d: date, solo_disponible: bool, tc: float | None):
+def _ofertas_del_dia(s: Session, grano: str, d: date, solo_disponible: bool, tc: float | None,
+                     filtro_gluten: tuple | None = None):
     inicio = datetime.combine(d, datetime.min.time())
     filas = s.execute(
         select(Cotizacion, Mensaje.corredor).join(Mensaje)
@@ -303,6 +324,8 @@ def _ofertas_del_dia(s: Session, grano: str, d: date, solo_disponible: bool, tc:
     for c, corredor in filas:
         if solo_disponible and not _es_disponible(c.entrega, d):
             continue
+        if not _pasa_gluten(c.calidad, filtro_gluten):
+            continue
         precio = float(c.precio)
         ars = precio if c.moneda == "ARS" else (precio * tc if tc else None)
         for nombre in (c.destino or "").split(" / "):
@@ -311,7 +334,7 @@ def _ofertas_del_dia(s: Session, grano: str, d: date, solo_disponible: bool, tc:
             ofertas.append({
                 "destino": nombre.strip(), "clave": clave_destino(nombre), "corredor": c.corredor or corredor,
                 "precio": precio, "moneda": c.moneda, "ars": round(ars) if ars is not None else None,
-                "calidad": c.calidad, "entrega": c.entrega, "plazo": c.plazo_pago,
+                "calidad": c.calidad, "gluten": gluten(c.calidad), "entrega": c.entrega, "plazo": c.plazo_pago,
                 "hora": c.fecha.strftime("%H:%M"), "cotizacion_id": c.id,
             })
     por_destino: dict[str, list[dict]] = defaultdict(list)
@@ -336,7 +359,8 @@ def fechas_con_datos(s: Session, grano: str, limite: int = 90) -> list[date]:
     return [date.fromisoformat(x) for x in res if x]
 
 
-def calcular(s: Session, grano: str | None = None, fecha: date | None = None, solo_disponible: bool = True) -> dict:
+def calcular(s: Session, grano: str | None = None, fecha: date | None = None, solo_disponible: bool = True,
+             gluten_desde: int | None = None, gluten_hasta: int | None = None, sin_gluten: bool = True) -> dict:
     aj = ajustes(s)
     granos = [g for g, in s.execute(
         select(Cotizacion.grano).join(Mensaje)
@@ -344,7 +368,12 @@ def calcular(s: Session, grano: str | None = None, fecha: date | None = None, so
         .group_by(Cotizacion.grano).order_by(func.count().desc()))]
     if not grano or grano not in granos:
         grano = next((g for g in ("Trigo", "Soja", "Maíz") if g in granos), granos[0] if granos else None)
+    if gluten_desde is not None and gluten_hasta is not None and gluten_desde > gluten_hasta:
+        gluten_desde, gluten_hasta = gluten_hasta, gluten_desde
+    # El gluten solo aplica al trigo.
+    filtro = (gluten_desde, gluten_hasta, sin_gluten) if grano == "Trigo" else None
     base = {"grano": grano, "granos": granos, "ajustes": aj, "solo_disponible": solo_disponible,
+            "gluten": {"desde": gluten_desde, "hasta": gluten_hasta, "sin_dato": sin_gluten} if filtro else None,
             "fecha": None, "fecha_anterior": None, "fechas": [], "tc": None, "grupos": [], "sin_referencia": []}
     if not grano:
         return base
@@ -357,8 +386,8 @@ def calcular(s: Session, grano: str | None = None, fecha: date | None = None, so
 
     tc = _tc(s, fecha, aj["tc"])
     tc_ant = _tc(s, anterior, aj["tc"]) if anterior else None
-    hoy = _ofertas_del_dia(s, grano, fecha, solo_disponible, tc[1] if tc else None)
-    ayer = (_ofertas_del_dia(s, grano, anterior, solo_disponible, tc_ant[1] if tc_ant else None)
+    hoy = _ofertas_del_dia(s, grano, fecha, solo_disponible, tc[1] if tc else None, filtro)
+    ayer = (_ofertas_del_dia(s, grano, anterior, solo_disponible, tc_ant[1] if tc_ant else None, filtro)
             if anterior else {})
 
     # Primero la fila del grano; si la plaza solo está cargada para otro grano,

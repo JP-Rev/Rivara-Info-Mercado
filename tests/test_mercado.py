@@ -93,3 +93,32 @@ def test_importa_y_calcula_neto_productor():
         assert (ros["precio"], ros["flete"], ros["neto_productor"]) == (16800, 3000, 13800)
         with pytest.raises(mercado.ReferenciaError):
             mercado.cambiar_ajustes(s, tarifa="No existe")
+
+
+def test_filtro_de_gluten_solo_en_trigo():
+    def cot(s, destino, precio, calidad):
+        f = datetime(2018, 6, 4, 10)
+        m = Mensaje(huella=f"gl-{destino}-{precio}", origen="importacion", corredor="C", fecha=f, texto="x",
+                    tipo="cotizacion")
+        m.cotizaciones.append(Cotizacion(fecha=f, corredor="C", grano="Trigo", destino=destino, precio=precio,
+                                         moneda="ARS", calidad=calidad, linea_original="x"))
+        s.add(m)
+
+    assert [mercado.gluten(c) for c in ("Gluten 24 mín.", "G26", "HB4 Gluten 28", "Art. 12", "G2", None)] == \
+        [24, 26, 28, None, None, None]
+    with SessionLocal() as s:
+        cot(s, "Navarro", 300000, "Art. 12")
+        cot(s, "Navarro", 320000, "Gluten 24")
+        cot(s, "Navarro", 340000, "G28")
+        cot(s, "Lobos", 310000, "Gluten 26 mín.")
+        s.commit()
+
+        def precios(**kw):
+            d = mercado.calcular(s, "Trigo", date(2018, 6, 4), **kw)
+            return {f["destino"]: f["precio"] for g in d["grupos"] for f in g["filas"] if f["precio"]}
+
+        assert precios() == {"Navarro": 340000, "Lobos": 310000}
+        assert precios(gluten_desde=24, gluten_hasta=26) == {"Navarro": 320000, "Lobos": 310000}
+        assert precios(gluten_hasta=22) == {"Navarro": 300000}  # Art. 12 entra como "sin gluten indicado"
+        assert precios(gluten_hasta=22, sin_gluten=False) == {}
+        assert precios(gluten_desde=26, gluten_hasta=24, sin_gluten=False) == {"Navarro": 320000, "Lobos": 310000}

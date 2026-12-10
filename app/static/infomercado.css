@@ -484,3 +484,5 @@ pre.im-original {
 }
 .md-tabla td.md-c-dest { white-space: normal; min-width: 150px; max-width: 210px; }
 .im-tabla .md-tabla thead th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
+.md-filtros .rv-campo.md-gluten { max-width: 130px; }
+.md-checks { display: flex; flex-direction: column; gap: 6px; align-self: center; }

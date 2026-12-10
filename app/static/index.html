@@ -146,7 +146,12 @@
         <div class="rv-card im-filtros md-filtros">
           <div class="rv-campo"><label for="md-grano">Grano</label><select class="rv-select" id="md-grano"></select></div>
           <div class="rv-campo"><label for="md-fecha">Fecha</label><input class="rv-input" type="date" id="md-fecha"></div>
-          <label class="im-check"><input type="checkbox" id="md-disponible" checked title="Sin entregas a meses próximos"> Solo disponible</label>
+          <div class="rv-campo md-gluten oculto"><label for="md-gl-desde">Gluten desde</label><input class="rv-input rv-num" type="number" id="md-gl-desde" min="15" max="45" step="1" inputmode="numeric" placeholder="Todos"></div>
+          <div class="rv-campo md-gluten oculto"><label for="md-gl-hasta">Gluten hasta</label><input class="rv-input rv-num" type="number" id="md-gl-hasta" min="15" max="45" step="1" inputmode="numeric" placeholder="Todos"></div>
+          <div class="md-checks">
+            <label class="im-check"><input type="checkbox" id="md-disponible" checked title="Sin entregas a meses próximos"> Solo disponible</label>
+            <label class="im-check md-gluten oculto" title="Precios sin gluten indicado: Art. 12, Cámara, sin dato"><input type="checkbox" id="md-gl-sin" checked> Incluir sin gluten indicado</label>
+          </div>
         </div>
         <p class="rv-nota rv-nota--error oculto" id="md-sin-ref"></p>
         <div class="est-tiles md-tiles">
