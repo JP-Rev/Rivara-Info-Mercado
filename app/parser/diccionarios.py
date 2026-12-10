@@ -95,7 +95,7 @@ DESTINOS = {
     "Bragado": ["bragado"],
     "Lincoln": ["lincoln"],
     "Macía": ["macia"],
-    "Venado Tuerto": ["venado tuerto"],
+    "Venado Tuerto": ["venado tuerto", "venado"],
     "Villa María": ["villa maria"],
     "Laborde": ["laborde"],
     "Laboulaye": ["laboulaye"],

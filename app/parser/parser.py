@@ -36,7 +36,7 @@ from .diccionarios import (
     UNIDADES_NO_PRECIO,
 )
 
-VERSION_PARSER = 5
+VERSION_PARSER = 6
 
 USD_MIN, USD_MAX = 60, 3000  # USD/tn razonables (descarta primas "+8 usd" y variaciones)
 ARS_MIN, ARS_MAX = 10_000, 20_000_000
@@ -306,6 +306,8 @@ class _Ctx:
     en_condiciones: bool = False         # después de un encabezado "Condiciones"
     pie_entrega: tuple | None = None     # (filas al momento, entrega) de una línea "FW Dic/Ene" sin precio
     inicio_seccion: int = 0              # primera fila del último encabezado de grano
+    fijar_encabezado: bool = False       # "*Trigo A Fijar*": las líneas "Gl 24: +10 USD" son primas
+    referencia_fijar: str | None = None  # "_Por Pizarra Rosario_" bajo ese encabezado
     filas: list = field(default_factory=list)
 
 
@@ -590,7 +592,8 @@ def _texto_destino_encabezado(toks: list[Tok], con_emoji: bool) -> str | None:
 # Mensajes que no nombran el grano pero son inequívocamente de trigo (calidad
 # de molinería). Solo se usa si el mensaje no menciona ningún grano.
 _RE_MARCAS_TRIGO = re.compile(
-    r"\b(?:art(?:iculo|\.)?\s*12|gluten|hb4|molino|harina|fusarium|escudete|panader[oa]s?|panificable|w\s?\d{3})\b"
+    r"\b(?:art(?:iculo|\.)?\s*12|gluten|hb4|molino|harina|fusarium|escudete|panader[oa]s?|panificable|w\s?\d{3}"
+    r"|(?:gtn|glt|glut|gl)\.?\s*(?:min\.?\s*)?\d{2})\b"
 )
 _RE_ALGUN_GRANO = re.compile(
     r"\b(?:" + "|".join(sorted({re.escape(a) for al in GRANOS.values() for a in al}, key=len, reverse=True)) + r")\b"
@@ -619,15 +622,26 @@ def _limpiar_no_precios(norm: str) -> str:
 
 
 def _inferir_grano(texto_norm: str) -> str | None:
-    if _RE_ALGUN_GRANO.search(texto_norm):
-        return None
-    return "Trigo" if _RE_MARCAS_TRIGO.search(texto_norm) else None
+    """Grano del mensaje antes de leerlo línea por línea.
+
+    Sin ningún grano nombrado, las marcas de molinería indican trigo. Si el único
+    grano nombrado es el trigo (p. ej. recién al pie: "Trigo a fijar…") y hay
+    marcas de trigo, también vale desde la primera línea.
+    """
+    nombrados = {_MAPA_GRANO.get(re.sub(r"\s+", " ", m.group())) for m in _RE_GRANO.finditer(texto_norm)}
+    if not _RE_ALGUN_GRANO.search(texto_norm):
+        return "Trigo" if _RE_MARCAS_TRIGO.search(texto_norm) else None
+    if nombrados == {"Trigo"} and _RE_MARCAS_TRIGO.search(texto_norm):
+        return "Trigo"
+    return None
 
 
 def _calidad_corta(cal: str, grano: str | None) -> str:
     cal = cal.strip()
     if re.fullmatch(r"\d{2}", cal):
         return f"Gluten {cal}" if grano == "Trigo" else cal
+    if cal == "a12":
+        return "Art. 12"
     if cal in ("cc", "cam", "camara"):
         return "Cámara" if cal != "cc" else "CC"
     m = re.match(r"prot(?:eina)?\.?\s*(.+)", cal)
@@ -649,8 +663,9 @@ def _calidad_corta(cal: str, grano: str | None) -> str:
 _RE_FIJAR = re.compile(r"\b(?:a_fijar|fijar|fix|fijacion)\b")
 _PIZARRAS = {"ros": "Rosario", "rosario": "Rosario", "bb": "Bahía Blanca", "bahia": "Bahía Blanca",
              "bahia blanca": "Bahía Blanca", "qq": "Quequén", "quequen": "Quequén",
-             "cba": "Córdoba", "cordoba": "Córdoba"}
-_RE_REF_PIZARRA = re.compile(r"\bpiz(?:arra)?\.?(?:\s+(bahia blanca|ros(?:ario)?|bb|bahia|qq|quequen|cba|cordoba)\b)?")
+             "cba": "Córdoba", "cordoba": "Córdoba", "necochea": "Necochea", "neco": "Necochea"}
+_RE_REF_PIZARRA = re.compile(
+    r"\bpiz(?:arra)?\.?(?:\s+(bahia blanca|ros(?:ario)?|bb|bahia|qq|quequen|necochea|neco|cba|cordoba)\b)?")
 _RE_REF_MERCADO = re.compile(r"\b(?:mercado|mkt|mdo)\.?\s+comprador\b(?:\s+ros(?:ario)?\b)?")
 _RE_REF_MATBA = re.compile(r"\b(?:mercado\s+)?(?:moa|matba|a3)\b")
 _RE_REF_PROP = re.compile(r"\bprop(?:orcional)?\.?(\s+mensual)?\b")
@@ -662,6 +677,33 @@ _RE_PERIODO_HASTA = re.compile(rf"(?:\bdesde\s+(la\s+entrega|{_F}|{_M})\s+)?\b(?
 _RE_PRIMA_PALABRA = re.compile(r"\b(?:plus|prima)\s*:?\s*([+-])?\s*(\d+(?:[.,]\d+)?)\s*(usd|dls|%)?")
 _RE_PRIMA_USD_ANTES = re.compile(r"([+-])\s*(?:usd|dls)\s*(\d+(?:[.,]\d+)?)")
 _RE_PRIMA_SIGNO = re.compile(r"([+-])\s*(\d+(?:[.,]\d+)?)\s*(usd|dls|%)")
+# Bajo "*Trigo A Fijar*": "_Por Pizarra Rosario_", "_Por Mercado Lagomarsino_"
+_RE_POR_REFERENCIA = re.compile(r"^por\s+(pizarra|piz\.?|mercado|mdo\.?)\s+(.+)$")
+# … y las filas "Art 12: llena", "Gl 24: +10 USD", "Prot 8: -15 USD"
+_RE_CALIDAD_PRIMA = re.compile(
+    r"^(?P<cal>a12|cam(?:ara)?|g(?:rado)?\s*[123]|prot(?:eina)?\.?\s*\d{1,2}(?:[.,]\d)?"
+    r"|(?:gtn|glt|glut|gluten|gl)\.?\s*\d{2})\s*[:=-]?\s*"
+    r"(?P<v>llena|(?P<signo>[+-])\s*(?P<n>\d+(?:[.,]\d+)?)\s*(?P<u>usd|dls|%)?)(?P<resto>\s+\D.*)?$"
+)
+# Gluten pegado al precio: "$310.000,- gl min 24"
+_RE_GLUTEN_LINEA = re.compile(r"\b(?:gtn|glt|glut|gluten|gl)\.?\s*(min\.?\s*)?(\d{2})\b")
+# "Recibo hasta el 10/01" después de los precios de un destino
+_RE_RECIBO_HASTA = re.compile(r"^(?:recibo|recibimos|recepcion|descarga)\s+hasta\s+(?:el\s+)?(\d{1,2}/\d{1,2}(?:/\d{2,4})?)$")
+
+
+_RE_PLAZA = re.compile(r"^(bahia blanca|rosario|ros|bb|bahia|qq|quequen|necochea|neco|cba|cordoba)\b\s*(.*)$")
+
+
+def _referencia_por(m: re.Match) -> tuple[str, str | None]:
+    """→ (referencia, destino pegado detrás: "Por Pizarra Rosario SARANDÍ")."""
+    tipo, resto = m.group(1), m.group(2).strip(" .")
+    if tipo.startswith("piz"):
+        mp = _RE_PLAZA.match(resto)
+        if mp:
+            dest = _texto_destino_encabezado(tokenizar(mp.group(2)), False) if mp.group(2) else None
+            return f"Pizarra {_PIZARRAS[mp.group(1)]}", dest
+        return f"Pizarra {_titulo(resto)}", None
+    return (f"Mercado {_titulo(resto)}" if resto != "comprador" else "Mercado comprador"), None
 
 
 def _mes_titulo(txt: str) -> str:
@@ -795,6 +837,38 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
             continue
         ctx.en_condiciones = False
 
+        # Encabezado "*Trigo A Fijar*" seguido de "_Por Pizarra X_", destinos y
+        # filas "Calidad: ±N USD" / "Calidad: llena".
+        if ctx.fijar_encabezado:
+            m_ref = _RE_POR_REFERENCIA.match(norm)
+            if m_ref:
+                ctx.referencia_fijar, dest = _referencia_por(m_ref)
+                if dest:
+                    ctx.destino = dest
+                continue
+            m_cp = _RE_CALIDAD_PRIMA.match(crudo)
+            if m_cp and ctx.grano:
+                if m_cp.group("v") == "llena":
+                    prima, unidad, notas = 0.0, "USD", ["Llena"]
+                else:
+                    v = float(m_cp.group("n").replace(",", "."))
+                    prima = -v if m_cp.group("signo") == "-" else v
+                    unidad, notas = ("%" if m_cp.group("u") == "%" else "USD"), []
+                resultado.append(Cotizacion(
+                    grano=ctx.grano, destino=ctx.destino, precio=None, moneda=None,
+                    entrega=ctx.entrega_default or ctx.entrega_pendiente, cosecha=ctx.cosecha,
+                    calidad=_calidad_corta(m_cp.group("cal"), ctx.grano),
+                    observaciones="; ".join(notas + obs) or None, linea_original=linea.strip(),
+                    modalidad="a_fijar", prima=prima, prima_unidad=unidad,
+                    referencia=ctx.referencia_fijar,
+                ))
+                # "Prot 11:llena    CARLOS CASARES*": el destino siguiente quedó pegado
+                if m_cp.group("resto"):
+                    dest = _texto_destino_encabezado(tokenizar(m_cp.group("resto")), False)
+                    if dest:
+                        ctx.destino = dest
+                continue
+
         # "26 400.000" bajo un encabezado de destino: calidad + precio.
         m_cp = _RE_CALIDAD_PRECIO.match(norm)
         if m_cp and ctx.grano and ctx.destino:
@@ -830,6 +904,8 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
                 ctx.entrega_pendiente = None
                 ctx.entrega_default = None
             ctx.grano = granos[0]
+            ctx.fijar_encabezado = False
+            ctx.referencia_fijar = None
         if granos and not tiene_precio:
             ctx.inicio_seccion = len(resultado)
             ctx.variante = _variante(norm)
@@ -841,6 +917,15 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
             fila = _fila_a_fijar(linea, crudo, obs, ctx)
             if fila:
                 resultado.append(fila)
+            elif granos and _RE_FIJAR.search(crudo) and len(toks) <= 4:
+                ctx.fijar_encabezado = True  # "*Trigo A Fijar*" solo: las filas vienen abajo
+                ctx.referencia_fijar = _referencia(crudo)
+            m_rec = _RE_RECIBO_HASTA.match(norm)
+            if m_rec and resultado:
+                for f in resultado:
+                    if f.destino == ctx.destino and not f.entrega:
+                        f.entrega = f"Hasta {m_rec.group(1)}"
+                continue
             # Encabezado o línea de contexto.
             m_dest = re.search(r"\bdestino:?\s+(.+)$", norm)
             dest = _texto_destino_encabezado(toks, con_emoji_lugar)
@@ -851,7 +936,7 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
                     ctx.cosecha = ctx.cosecha_mensaje
                 ctx.destino = dest
             entregas = [t.valor for t in toks if t.tipo in ("mes", "entrega")]
-            if entregas and norm.startswith(("entrega", "ent ")):
+            if entregas and (norm.startswith(("entrega", "ent ")) or re.search(r"\bdescarga\s+(?:inmediata|inmediato|disponible)\b", norm)):
                 ctx.entrega_default = " ".join(dict.fromkeys(entregas))
             elif entregas and len(toks) <= 6 and not dest:
                 ctx.entrega_pendiente = " ".join(dict.fromkeys(entregas))
@@ -888,6 +973,9 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
             f.cosecha = f.cosecha or ctx.cosecha
             if ctx.obs_encabezado and not granos:
                 f.observaciones = "; ".join(x for x in (ctx.obs_encabezado, f.observaciones) if x)
+            m_gl = _RE_GLUTEN_LINEA.search(norm)
+            if m_gl and f.grano == "Trigo" and not f.calidad:
+                f.calidad = f"Gluten {m_gl.group(2)}" + (" mín." if m_gl.group(1) else "")
             var = _variante(norm) if granos else ctx.variante
             if var:
                 f.calidad = f"{var} {f.calidad}" if f.calidad else var

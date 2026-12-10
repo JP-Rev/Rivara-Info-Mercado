@@ -252,3 +252,46 @@ def test_a_fijar_no_toca_las_filas_con_precio():
     filas = parsear_mensaje("🌱 SOJA\nGualeguay a fijar Piz Ros + u$s 10 hasta 28-2.\n2024\n340 usd Abril/Mayo", datetime(2023, 10, 1))
     assert [f["modalidad"] for f in filas] == ["a_fijar", "precio"]
     assert filas[0]["prima"] == 10.0 and filas[1]["precio"] == 340.0
+
+
+def test_gluten_sin_grano_y_destino_con_hashtag():
+    out = parsear_mensaje("#Chacabuco. Descarga inmediata.\nGtn 24 $ 360000\nGtn 26 $ 380000\nGtn 30 $ 420000",
+                          datetime(2026, 12, 10))
+    assert [(f["grano"], f["destino"], f["precio"], f["calidad"], f["entrega"]) for f in out] == [
+        ("Trigo", "Chacabuco", 360000, "Gluten 24", "Inmediata"),
+        ("Trigo", "Chacabuco", 380000, "Gluten 26", "Inmediata"),
+        ("Trigo", "Chacabuco", 420000, "Gluten 30", "Inmediata"),
+    ]
+
+
+def test_destinos_como_titulo_y_trigo_recien_al_pie():
+    texto = ("*OSSA*\n(Libre OGM)\nVenado:\n*$310.000,-* gl min 24\nPago *21 días corridos* de cada descarga.\n"
+             "Recibo hasta el *10/01*\nArrecifes:\n*$310.000,-* gl min 24\nPago *21 días corridos* de cada descarga.\n"
+             "Recibo hasta el *10/01*\nTrigo a fijar campaña 26/27 ofrecer para ambos molinos\nNEGOCIOS EN PESOS.")
+    out = parsear_mensaje(texto, datetime(2026, 12, 10))
+    assert [(f["grano"], f["destino"], f["precio"], f["calidad"], f["plazo_pago"], f["entrega"], f["modalidad"])
+            for f in out] == [
+        ("Trigo", "Venado Tuerto", 310000, "Gluten 24 mín.", "21 días", "Hasta 10/01", "precio"),
+        ("Trigo", "Arrecifes", 310000, "Gluten 24 mín.", "21 días", "Hasta 10/01", "precio"),
+    ]
+
+
+def test_a_fijar_con_encabezado_y_primas_por_calidad():
+    texto = ("*LAGOMARSINO -*\n*Trigo A Fijar**\n_Por Pizarra Rosario_\n*SARANDÍ* Humedad hasta 14,5%\n"
+             "Art 12: llena\nGl 24: +10 USD\n*NAVARRO*\nArt 12: -5 USD\n*25 DE MAYO*\nProt 11:llena    CARLOS CASARES*\n"
+             "Gl 24: -10 USD\n_Por Pizarra Necochea_\n*TANDIL*\nProt 8: -7 USD")
+    out = parsear_mensaje(texto, datetime(2026, 12, 10))
+    assert [(f["destino"], f["calidad"], f["prima"], f["referencia"]) for f in out] == [
+        ("Sarandí", "Art. 12", 0.0, "Pizarra Rosario"),
+        ("Sarandí", "Gluten 24", 10.0, "Pizarra Rosario"),
+        ("Navarro", "Art. 12", -5.0, "Pizarra Rosario"),
+        ("Veinticinco de Mayo", "Prot. 11", 0.0, "Pizarra Rosario"),
+        ("Carlos Casares", "Gluten 24", -10.0, "Pizarra Rosario"),
+        ("Tandil", "Prot. 8", -7.0, "Pizarra Necochea"),
+    ]
+    assert all(f["grano"] == "Trigo" and f["modalidad"] == "a_fijar" and f["precio"] is None for f in out)
+    assert out[0]["observaciones"] == "Llena"
+
+
+def test_lineas_calidad_prima_sin_encabezado_a_fijar_no_generan_filas():
+    assert parsear_mensaje("Trigo Navarro\nGl 24: +10 USD", datetime(2026, 12, 10)) == []
