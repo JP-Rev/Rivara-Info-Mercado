@@ -211,6 +211,31 @@ sudo /srv/deploy-app.sh infomercado
 
 Si cambió el parser, tocar **Reprocesar** en *Fuentes* para regenerar las cotizaciones.
 
+## Mercado diario
+
+Menú **Mercado diario**: replica la comparación diaria de la planilla de
+seguimiento ("Mercado Diario TRIGO/SOJA/MAIZ"), armada con las cotizaciones.
+
+- Por destino, el **mejor precio del día** en pesos (los de dólares se pasan con
+  el dólar BNA divisa del día) contra el último día anterior con precios.
+- Con los km del destino y el tarifario: **flete**, **neto en origen**,
+  **comisión** (2 % por defecto), **neto productor**, valores en USD y cuánto se
+  pierde contra la mejor opción. Agrupado en Mercado interno / Exportación.
+- "Solo disponible" deja afuera las entregas a meses que no son el del día.
+- Tocando un destino se ven los precios de cada corredor.
+
+Los km, el tipo de cada destino y el tarifario **son datos del negocio y no
+están en el repositorio**: un administrador sube la planilla (`.xlsx`) en
+Configuración → *Mercado diario: destinos y fletes*. Se leen las hojas **Ref**
+(Destino / Tipo / KM / Cereal) y **Tarifario** (km → $ por tonelada, una columna
+por tarifa). La tarifa en uso se toma del BUSCARV de la hoja TRIGO; se puede
+cambiar, igual que la comisión, el origen y el dólar (comprador, como la
+planilla, o vendedor). Volver a subir la planilla reemplaza lo anterior.
+
+Los nombres se cruzan con los alias del parser ("C CASARES" = "Carlos
+Casares"; "ARECO 1"/"CHIVILCOY 2" caen en la plaza). Los destinos de las
+cotizaciones que no están en la planilla aparecen como *Sin referencia*.
+
 ## Estadísticas
 
 Menú *Estadísticas* (todos los usuarios): por grano, moneda y período (último mes a

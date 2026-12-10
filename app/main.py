@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, object_session
 
-from . import auth, config, correo, dolar, estadisticas, monitor
+from . import auth, config, correo, dolar, estadisticas, mercado, monitor
 from .db import Base, engine, get_session, migrar
 from .evolution import extraer_mensajes
 from .ingesta import generar_cotizaciones, guardar_mensaje, reprocesar
@@ -264,6 +264,12 @@ def exportar_csv(
         iter([buf.getvalue()]), media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
     )
+
+
+@app.get("/api/mercado-diario", dependencies=[usuario_requerido])
+def ver_mercado_diario(grano: str | None = None, fecha: date | None = None, solo_disponible: bool = True,
+                       s: Session = Depends(get_session)):
+    return mercado.calcular(s, grano, fecha, solo_disponible)
 
 
 @app.get("/api/estadisticas", dependencies=[usuario_requerido])
@@ -559,6 +565,39 @@ def _configuracion(s: Session) -> dict:
         "dolar": dolar.estado(s),
         "dolar_horario": f"desde las {config.DOLAR_HORA_DESDE:02d}:00 cada {config.DOLAR_INTERVALO_MIN} min, días hábiles",
     }
+
+
+class MercadoCambio(BaseModel):
+    comision_pct: float | None = None
+    tc: str | None = None
+    origen: str | None = None
+    tarifa: str | None = None
+
+
+@app.get("/api/mercado-diario/referencias", dependencies=[admin_requerido])
+def ver_referencias_mercado(s: Session = Depends(get_session)):
+    return mercado.ajustes(s)
+
+
+@app.put("/api/mercado-diario/referencias", dependencies=[admin_requerido])
+def cambiar_referencias_mercado(cambio: MercadoCambio, s: Session = Depends(get_session)):
+    try:
+        mercado.cambiar_ajustes(s, **cambio.model_dump())
+    except mercado.ReferenciaError as e:
+        raise HTTPException(422, str(e)) from None
+    s.commit()
+    return mercado.ajustes(s)
+
+
+@app.post("/api/mercado-diario/referencias", dependencies=[admin_requerido])
+async def importar_referencias_mercado(archivo: UploadFile = File(...), s: Session = Depends(get_session)):
+    """Sube la planilla de seguimiento (.xlsx): se leen las hojas "Ref" y "Tarifario"."""
+    datos = await archivo.read(mercado.MAX_ARCHIVO + 1)
+    try:
+        res = mercado.importar_xlsx(s, datos, archivo.filename or "")
+    except mercado.ReferenciaError as e:
+        raise HTTPException(422, str(e)) from None
+    return {**res, "ajustes": mercado.ajustes(s)}
 
 
 @app.post("/api/dolar/actualizar", dependencies=[admin_requerido])

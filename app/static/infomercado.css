@@ -445,3 +445,42 @@ pre.im-original {
   .est-tile strong { font-size: 22px; }
   .est-dos { grid-template-columns: 1fr; }
 }
+
+/* ---- Mercado diario ---- */
+.md-filtros { align-items: end; }
+.md-caja { overflow-x: auto; }
+.md-tabla { min-width: 1000px; font-size: 14px; }
+.md-tabla th, .md-tabla td { padding-left: 8px; padding-right: 8px; }
+.md-tabla thead th { letter-spacing: .02em; }
+.md-tabla th, .md-tabla td { white-space: nowrap; }
+.md-tabla .md-num { text-align: right; }
+.md-tabla thead th { font-size: 12.5px; }
+.md-tabla .md-c-dest, .md-tabla thead th:first-child, .md-grupo th {
+  position: sticky; left: 0; background: var(--rv-surface); z-index: 1;
+}
+.md-c-dest small { display: block; color: var(--rv-texto-3); font-size: 12px; }
+.md-dest { font: inherit; font-weight: 700; color: var(--rv-verde-osc); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.md-dest:hover, .md-dest:focus-visible { text-decoration: underline; }
+.md-dest::after { content: " ▸"; font-weight: 400; color: var(--rv-texto-4); }
+.md-dest[aria-expanded="true"]::after { content: " ▾"; }
+.md-dest--sin { cursor: default; color: var(--rv-texto-2); }
+.md-dest--sin::after { content: ""; }
+.md-grupo th { text-align: left; background: var(--rv-tint) !important; color: var(--rv-verde-osc); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; padding-top: 10px; padding-bottom: 10px; }
+.md-grupo small { color: var(--rv-texto-3); font-weight: 600; margin-left: 6px; }
+.md-hoy, .md-neto { font-weight: 700; }
+.md-ant { color: var(--rv-texto-3); }
+.md-fila--sin td { color: var(--rv-texto-3); }
+.md-sube { color: var(--rv-verde); font-weight: 600; }
+.md-baja { color: var(--rv-bordo); font-weight: 600; }
+.md-igual, .md-nada { color: var(--rv-texto-4); }
+.md-detalle td { background: var(--rv-bg); white-space: normal; }
+.md-ofertas { list-style: none; margin: 0; padding: 4px 0; display: grid; gap: 4px; font-size: 13.5px; }
+.md-ofertas small { color: var(--rv-texto-3); }
+.md-vacio { padding: 24px !important; color: var(--rv-texto-3); }
+.md-nota { margin-top: 10px; }
+.md-cfg-fila { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+@media (max-width: 640px) {
+  .pt-titulo-acciones #md-ant, .pt-titulo-acciones #md-sig { padding-left: 10px; padding-right: 10px; }
+}
+.md-tabla td.md-c-dest { white-space: normal; min-width: 150px; max-width: 210px; }
+.im-tabla .md-tabla thead th { white-space: normal; vertical-align: bottom; line-height: 1.25; }

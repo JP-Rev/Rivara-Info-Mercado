@@ -28,6 +28,9 @@
       <button type="button" class="rv-nav-item rv-nav-item--activo" data-vista="cotizaciones">
         <span data-icono="grafico" data-tamano="21"></span><span class="pt-nav-label">Cotizaciones</span>
       </button>
+      <button type="button" class="rv-nav-item" data-vista="mercado">
+        <span data-icono="balanza" data-tamano="21"></span><span class="pt-nav-label">Mercado diario</span>
+      </button>
       <button type="button" class="rv-nav-item" data-vista="estadisticas">
         <span data-icono="tendencia" data-tamano="21"></span><span class="pt-nav-label">Estadísticas</span>
       </button>
@@ -131,7 +134,32 @@
         </div>
       </section>
 
-      <!-- MENSAJES SIN PRECIOS -->
+      <!-- MERCADO DIARIO -->
+      <section class="pt-columna oculto" data-seccion="mercado">
+        <div class="pt-titulo">
+          <h2>Mercado diario</h2>
+          <div class="pt-titulo-acciones">
+            <button type="button" class="rv-btn rv-btn--fantasma" id="md-ant">← Día anterior</button>
+            <button type="button" class="rv-btn rv-btn--fantasma" id="md-sig">Día siguiente →</button>
+          </div>
+        </div>
+        <div class="rv-card im-filtros md-filtros">
+          <div class="rv-campo"><label for="md-grano">Grano</label><select class="rv-select" id="md-grano"></select></div>
+          <div class="rv-campo"><label for="md-fecha">Fecha</label><input class="rv-input" type="date" id="md-fecha"></div>
+          <label class="im-check"><input type="checkbox" id="md-disponible" checked title="Sin entregas a meses próximos"> Solo disponible</label>
+        </div>
+        <p class="rv-nota rv-nota--error oculto" id="md-sin-ref"></p>
+        <div class="est-tiles md-tiles">
+          <div class="rv-card est-tile"><small>Mejor neto productor</small><strong class="rv-num" id="md-t-mejor">–</strong><span class="rv-meta" id="md-t-mejor-meta"></span></div>
+          <div class="rv-card est-tile"><small id="md-t-tc-tit">Dólar BNA divisa</small><strong class="rv-num" id="md-t-tc">–</strong><span class="rv-meta rv-num" id="md-t-tc-meta"></span></div>
+          <div class="rv-card est-tile"><small>Comparado con</small><strong class="rv-num" id="md-t-ant">–</strong><span class="rv-meta" id="md-t-ant-meta"></span></div>
+        </div>
+        <div class="rv-card im-tabla md-caja">
+          <table class="rv-tabla md-tabla" id="md-tabla"></table>
+        </div>
+        <p class="rv-meta md-nota" id="md-nota"></p>
+      </section>
+
       <!-- ESTADÍSTICAS -->
       <section class="pt-columna oculto" data-seccion="estadisticas">
         <div class="pt-titulo"><h2>Estadísticas</h2></div>
@@ -281,6 +309,29 @@
           <div class="im-acciones"><button type="button" class="rv-btn rv-btn--secundario" id="cfg-dolar-act">Consultar el BNA ahora</button></div>
         </div>
 
+        <form class="rv-card im-form" id="f-md">
+          <div class="im-cfg-cab">
+            <h3>Mercado diario: destinos y fletes</h3>
+            <span class="rv-chip" id="md-cfg-chip">…</span>
+          </div>
+          <p class="rv-meta">Subí la planilla de seguimiento del mercado (<code>.xlsx</code>): se leen las hojas <strong>Ref</strong> (destino, tipo, km y cereal) y <strong>Tarifario</strong>. Reemplaza lo cargado antes. Queda solo en la base de la app.</p>
+          <p class="rv-meta rv-num" id="md-cfg-meta"></p>
+          <div class="im-form-fila">
+            <div class="rv-campo im-cfg-ancho"><label for="md-archivo">Planilla</label><input class="rv-input" type="file" id="md-archivo" accept=".xlsx,.xlsm"></div>
+          </div>
+          <div class="im-form-fila md-cfg-fila">
+            <div class="rv-campo"><label for="md-comision">Comisión (%)</label><input class="rv-input rv-num" id="md-comision" type="number" min="0" max="20" step="0.1"></div>
+            <div class="rv-campo"><label for="md-tc">Dólar BNA divisa</label><select class="rv-select" id="md-tc"><option value="compra">Comprador</option><option value="venta">Vendedor</option></select></div>
+            <div class="rv-campo"><label for="md-origen">Origen del flete</label><input class="rv-input" id="md-origen" maxlength="60"></div>
+            <div class="rv-campo im-cfg-ancho"><label for="md-tarifa">Tarifa de flete</label><select class="rv-select" id="md-tarifa"></select></div>
+          </div>
+          <p class="rv-nota rv-nota--error oculto" id="md-cfg-error" role="alert"></p>
+          <div class="im-acciones">
+            <button type="button" class="rv-btn rv-btn--secundario" id="md-subir"><span data-icono="carpeta" data-tamano="17"></span>Subir planilla</button>
+            <button type="submit" class="rv-btn rv-btn--primario">Guardar</button>
+          </div>
+        </form>
+
         <form class="rv-card im-form" id="f-cfg">
           <h3>Avisos por mail</h3>
           <p class="rv-meta">La conexión se controla <strong>una vez por hora, de 5 a 21 h</strong>. Si se cae, se confirma a los 5 minutos y se manda un mail; otro <strong>cuando vuelve</strong>. Además, un informe periódico con el estado, esté conectado o no.</p>
@@ -429,6 +480,7 @@ function mostrar(vista) {
   menu(false);
   if (vista === "informativos") cargarInformativos();
   if (vista === "estadisticas") cargarEstadisticas();
+  if (vista === "mercado") cargarMercado();
   if (vista === "fuentes") cargarFuentes();
   if (vista === "usuarios") cargarUsuarios();
   if (vista === "configuracion") cargarConfiguracion();
@@ -884,6 +936,7 @@ async function cargarConfiguracion() {
   $("#cfg-dias").value = c.informe_dias;
   $("#cfg-error").classList.add("oculto");
   pintarConfiguracion(c);
+  cargarMercadoCfg();
 }
 const errorCfg = (t) => { $("#cfg-error").textContent = t; $("#cfg-error").classList.remove("oculto"); };
 async function guardarCfg() {
@@ -1069,5 +1122,6 @@ $("#salir").onclick = async () => {
 })();
 </script>
 <script src="/static/estadisticas.js"></script>
+<script src="/static/mercado.js"></script>
 </body>
 </html>

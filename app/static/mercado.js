@@ -1,0 +1,178 @@
+// Mercado diario: mejor precio de cada destino en el día, comparado con el día
+// anterior con datos, con flete, comisión y neto para el productor.
+// Usa $, $$, esc, api, avisar, fallo, num y num2 de index.html.
+(() => {
+  let datos = null;
+  let abiertos = new Set();  // destinos con las ofertas desplegadas
+
+  const pesos = (v) => (v == null ? "–" : `$ ${num(v)}`);
+  const dolares = (v) => (v == null ? "–" : num2(v));
+  const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
+  const dma = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : "");
+
+  function difHtml(v) {
+    if (v == null) return '<span class="md-nada">–</span>';
+    if (v === 0) return '<span class="md-igual">= 0</span>';
+    const sube = v > 0;
+    return `<span class="${sube ? "md-sube" : "md-baja"}">${sube ? "▲ +" : "▼ −"}${num(Math.abs(v))}</span>`;
+  }
+
+  function ofertasHtml(f) {
+    const filas = f.ofertas.map((o) => {
+      const orig = o.moneda === "USD" ? `USD ${num2(o.precio)}` : `$ ${num(o.precio)}`;
+      const conv = o.moneda === "USD" ? ` <small>≈ ${pesos(o.ars)}</small>` : "";
+      const det = [o.calidad, o.entrega, o.plazo].filter(Boolean).map(esc).join(" · ");
+      return `<li><span class="rv-num">${esc(o.hora)}</span> <strong>${esc(o.corredor || "–")}</strong>
+        <span class="rv-num">${orig}</span>${conv}${det ? ` <small>${det}</small>` : ""}</li>`;
+    }).join("");
+    return `<ul class="md-ofertas">${filas}</ul>`;
+  }
+
+  function filaHtml(f, n) {
+    const abierto = abiertos.has(f.clave);
+    const nOf = f.ofertas.length;
+    const sub = [];
+    if (f.corredor) sub.push(esc(f.corredor));
+    if (nOf > 1) sub.push(`${nOf} precios`);
+    if (f.moneda_original === "USD") sub.push("en USD");
+    if (f.referencia_de_otro_grano) sub.push("km de otro grano");
+    const boton = nOf
+      ? `<button type="button" class="md-dest" data-clave="${esc(f.clave)}" aria-expanded="${abierto}">${esc(f.destino)}</button>`
+      : `<span class="md-dest md-dest--sin">${esc(f.destino)}</span>`;
+    const vs = f.desc_vs_mejor == null ? "–" : f.desc_vs_mejor === 0 ? '<span class="rv-chip rv-chip--tint">Mejor</span>' : `−${num(Math.abs(f.desc_vs_mejor))}`;
+    let h = `<tr class="md-fila${f.precio == null ? " md-fila--sin" : ""}">
+      <td class="md-c-dest">${boton}${sub.length ? `<small>${sub.join(" · ")}</small>` : ""}</td>
+      <td class="rv-num md-num md-ant">${pesos(f.precio_anterior)}</td>
+      <td class="rv-num md-num md-hoy">${pesos(f.precio)}</td>
+      <td class="rv-num md-num">${difHtml(f.diferencia)}</td>
+      <td class="rv-num md-num">${f.km ?? "–"}</td>
+      <td class="rv-num md-num">${pesos(f.flete)}</td>
+      <td class="rv-num md-num">${pesos(f.neto)}</td>
+      <td class="rv-num md-num">${pesos(f.comision)}</td>
+      <td class="rv-num md-num md-neto">${pesos(f.neto_productor)}</td>
+      <td class="rv-num md-num">${dolares(f.usd_bruto)}</td>
+      <td class="rv-num md-num">${dolares(f.usd_neto)}</td>
+      <td class="rv-num md-num">${vs}</td>
+    </tr>`;
+    if (abierto && nOf) h += `<tr class="md-detalle"><td colspan="${n}">${ofertasHtml(f)}</td></tr>`;
+    return h;
+  }
+
+  function pintar() {
+    const d = datos;
+    const a = d.ajustes;
+    const origen = esc(a.origen || "origen");
+    const tabla = $("#md-tabla");
+    const columnas = [
+      "Destino", d.fecha_anterior ? dm(d.fecha_anterior) : "Anterior", d.fecha ? dm(d.fecha) : "Hoy", "Diferencia",
+      "Km", `Flete ${origen}`, `Neto ${origen}`, `Comisión ${num(a.comision_pct, 2)}%`, "Neto productor",
+      "USD dest.", `USD ${origen}`, "Vs. mejor",
+    ];
+    const cab = `<thead><tr>${columnas.map((c, i) => `<th${i ? ' class="md-num"' : ""}>${c}</th>`).join("")}</tr></thead>`;
+    const cuerpo = d.grupos.map((g) => `<tbody>
+      <tr class="md-grupo"><th colspan="${columnas.length}">${esc(g.titulo)} <small>${g.filas.length}</small></th></tr>
+      ${g.filas.map((f) => filaHtml(f, columnas.length)).join("")}
+    </tbody>`).join("");
+    tabla.innerHTML = d.grupos.length ? cab + cuerpo
+      : `<tbody><tr><td class="md-vacio">${d.grano ? "No hay precios de este grano." : "Todavía no hay cotizaciones."}</td></tr></tbody>`;
+
+    // Tarjetas de arriba
+    const todas = d.grupos.flatMap((g) => g.filas);
+    const mejor = todas.find((f) => f.es_mejor);
+    $("#md-t-mejor").textContent = mejor ? pesos(mejor.neto_productor) : "–";
+    $("#md-t-mejor-meta").textContent = mejor ? `${mejor.destino}${mejor.usd_neto != null ? ` · USD ${num2(mejor.usd_neto)} en ${a.origen}` : ""}` : "Sin destinos con km cargados";
+    $("#md-t-tc-tit").textContent = `Dólar BNA divisa ${a.tc === "compra" ? "comprador" : "vendedor"}`;
+    $("#md-t-tc").textContent = d.tc ? `$ ${num2(d.tc.valor)}` : "–";
+    $("#md-t-tc-meta").textContent = d.tc ? (d.tc.fecha === d.fecha ? `del ${dma(d.tc.fecha)}` : `último publicado: ${dma(d.tc.fecha)}`) : "Sin dólar cargado: los precios en USD no se convierten";
+    $("#md-t-ant").textContent = d.fecha_anterior ? dma(d.fecha_anterior) : "–";
+    $("#md-t-ant-meta").textContent = d.fecha_anterior ? "último día anterior con precios" : "No hay un día anterior con precios";
+
+    const sinRef = $("#md-sin-ref");
+    if (!a.destinos) {
+      sinRef.textContent = "Faltan los km de los destinos y el tarifario: un administrador los carga subiendo la planilla en Configuración → Mercado diario. Mientras tanto se ven solo los precios.";
+      sinRef.className = "rv-nota rv-nota--error";
+    } else if (d.sin_referencia.length) {
+      sinRef.textContent = `Sin km en la planilla (no se calcula el flete): ${d.sin_referencia.join(", ")}.`;
+      sinRef.className = "rv-nota rv-nota--info";
+    } else sinRef.classList.add("oculto");
+    $("#md-nota").textContent = `Mejor precio del día por destino, en pesos (los de dólares, con el dólar BNA del día). Flete con la tarifa «${a.tarifa || "sin cargar"}» según los km desde ${a.origen}. Neto productor = precio − flete − comisión. Tocá un destino para ver los precios de cada corredor.`;
+
+    const i = d.fechas.indexOf(d.fecha);
+    $("#md-ant").disabled = i < 0 || i >= d.fechas.length - 1;
+    $("#md-sig").disabled = i <= 0;
+  }
+
+  async function cargar(fecha) {
+    const p = new URLSearchParams();
+    const g = $("#md-grano").value;
+    if (g) p.set("grano", g);
+    if (fecha) p.set("fecha", fecha);
+    p.set("solo_disponible", $("#md-disponible").checked);
+    try { datos = await api(`/api/mercado-diario?${p}`); } catch (e) { return fallo(e); }
+    $("#md-grano").innerHTML = datos.granos.map((x) => `<option${x === datos.grano ? " selected" : ""}>${esc(x)}</option>`).join("");
+    $("#md-fecha").value = datos.fecha || "";
+    if (datos.fechas.length) { $("#md-fecha").max = datos.fechas[0]; $("#md-fecha").min = datos.fechas[datos.fechas.length - 1]; }
+    pintar();
+  }
+
+  $("#md-grano").onchange = () => { abiertos = new Set(); cargar(); };
+  $("#md-fecha").onchange = () => { abiertos = new Set(); cargar($("#md-fecha").value); };
+  $("#md-disponible").onchange = () => cargar(datos?.fecha);
+  $("#md-ant").onclick = () => { const i = datos.fechas.indexOf(datos.fecha); if (i >= 0 && i < datos.fechas.length - 1) cargar(datos.fechas[i + 1]); };
+  $("#md-sig").onclick = () => { const i = datos.fechas.indexOf(datos.fecha); if (i > 0) cargar(datos.fechas[i - 1]); };
+  $("#md-tabla").onclick = (e) => {
+    const b = e.target.closest("button.md-dest");
+    if (!b) return;
+    const c = b.dataset.clave;
+    abiertos.has(c) ? abiertos.delete(c) : abiertos.add(c);
+    pintar();
+  };
+
+  // ---- Configuración (admin) ----
+  function pintarCfg(a) {
+    const chip = $("#md-cfg-chip");
+    chip.textContent = a.destinos ? "Cargada" : "Sin cargar";
+    chip.className = `rv-chip ${a.destinos ? "rv-chip--tint" : "rv-chip--neutro"}`;
+    $("#md-cfg-meta").textContent = a.destinos
+      ? `${a.destinos} destinos · ${a.tarifas.length} tarifas · subida ${a.importado || ""}`
+      : "Todavía no se subió la planilla.";
+    $("#md-comision").value = a.comision_pct;
+    $("#md-tc").value = a.tc;
+    $("#md-origen").value = a.origen;
+    $("#md-tarifa").innerHTML = a.tarifas.length
+      ? a.tarifas.map((t) => `<option${t === a.tarifa ? " selected" : ""}>${esc(t)}</option>`).join("")
+      : "<option value=''>Sin tarifas</option>";
+    $("#md-tarifa").disabled = !a.tarifas.length;
+  }
+  const errorMd = (t) => { $("#md-cfg-error").textContent = t; $("#md-cfg-error").classList.remove("oculto"); };
+
+  window.cargarMercadoCfg = async () => {
+    $("#md-cfg-error").classList.add("oculto");
+    try { pintarCfg(await api("/api/mercado-diario/referencias")); } catch (e) { errorMd(e.message); }
+  };
+  $("#md-subir").onclick = async () => {
+    const f = $("#md-archivo").files[0];
+    if (!f) return errorMd("Elegí la planilla .xlsx.");
+    const b = $("#md-subir"); b.disabled = true; b.textContent = "Leyendo planilla…";
+    $("#md-cfg-error").classList.add("oculto");
+    const fd = new FormData(); fd.append("archivo", f);
+    try {
+      const r = await api("/api/mercado-diario/referencias", { method: "POST", body: fd });
+      pintarCfg(r.ajustes);
+      $("#md-archivo").value = "";
+      avisar(`Planilla cargada: ${r.destinos} destinos y ${r.tarifas.length} tarifas. Tarifa en uso: ${r.tarifa}.`);
+    } catch (e) { errorMd(e.message); }
+    b.disabled = false; b.innerHTML = '<span data-icono="carpeta" data-tamano="17"></span>Subir planilla';
+    if (window.pintarIconos) window.pintarIconos(b);
+  };
+  $("#f-md").onsubmit = async (e) => {
+    e.preventDefault();
+    $("#md-cfg-error").classList.add("oculto");
+    const cuerpo = { comision_pct: Number($("#md-comision").value), tc: $("#md-tc").value, origen: $("#md-origen").value };
+    if ($("#md-tarifa").value) cuerpo.tarifa = $("#md-tarifa").value;
+    try { pintarCfg(await api("/api/mercado-diario/referencias", { method: "PUT", json: cuerpo })); avisar("Mercado diario: ajustes guardados."); }
+    catch (ex) { errorMd(ex.message); }
+  };
+
+  window.cargarMercado = () => cargar(datos?.fecha);
+})();

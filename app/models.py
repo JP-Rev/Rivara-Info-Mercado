@@ -139,3 +139,31 @@ class Dolar(Base):
     venta: Mapped[float] = mapped_column(Numeric(12, 4))
     fuente: Mapped[str] = mapped_column(String(20), default="bna", server_default="bna")  # bna | manual
     leido_en: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class DestinoReferencia(Base):
+    """Destino de la planilla de mercado diario: tipo y km desde el origen, por grano.
+
+    Se carga subiendo el xlsx desde Configuración (hoja "Ref"): son datos del
+    negocio y no van al repositorio.
+    """
+
+    __tablename__ = "destinos_referencia"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    grano: Mapped[str | None] = mapped_column(String(40), index=True)  # None = vale para todos
+    nombre: Mapped[str] = mapped_column(String(120))          # tal como está en la planilla
+    clave: Mapped[str] = mapped_column(String(120), index=True)  # para cruzar con las cotizaciones
+    tipo: Mapped[str] = mapped_column(String(20))              # interno | exportacion
+    km: Mapped[int | None] = mapped_column(Integer)
+    comprador: Mapped[str | None] = mapped_column(String(120))
+
+
+class Tarifa(Base):
+    """Tarifario de flete: pesos por tonelada según los km (hoja "Tarifario")."""
+
+    __tablename__ = "tarifas"
+
+    nombre: Mapped[str] = mapped_column(String(80), primary_key=True)  # "Catac Enero 26 - 5%"
+    km: Mapped[int] = mapped_column(Integer, primary_key=True)
+    pesos: Mapped[float] = mapped_column(Numeric(14, 2))
