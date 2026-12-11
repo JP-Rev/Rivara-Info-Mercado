@@ -28,7 +28,9 @@
     return `<ul class="md-ofertas">${filas}</ul>`;
   }
 
-  function filaHtml(f, n) {
+  function filaHtml(f, cols) {
+    const n = cols.length;
+    const l = (i) => ` data-l="${esc(cols[i])}"`;
     const abierto = abiertos.has(f.clave);
     const nOf = f.ofertas.length;
     const sub = [];
@@ -42,17 +44,17 @@
     const vs = f.desc_vs_mejor == null ? "–" : f.desc_vs_mejor === 0 ? '<span class="rv-chip rv-chip--tint">Mejor</span>' : `−${num(Math.abs(f.desc_vs_mejor))}`;
     let h = `<tr class="md-fila${f.precio == null ? " md-fila--sin" : ""}">
       <td class="md-c-dest">${boton}${sub.length ? `<small>${sub.join(" · ")}</small>` : ""}</td>
-      <td class="rv-num md-num md-ant">${pesos(f.precio_anterior)}</td>
-      <td class="rv-num md-num md-hoy">${pesos(f.precio)}</td>
-      <td class="rv-num md-num">${difHtml(f.diferencia)}</td>
-      <td class="rv-num md-num">${f.km ?? "–"}</td>
-      <td class="rv-num md-num">${pesos(f.flete)}</td>
-      <td class="rv-num md-num md-neto-origen">${pesos(f.neto)}</td>
-      <td class="rv-num md-num">${pesos(f.comision)}</td>
-      <td class="rv-num md-num md-neto">${pesos(f.neto_productor)}</td>
-      <td class="rv-num md-num">${dolares(f.usd_bruto)}</td>
-      <td class="rv-num md-num">${dolares(f.usd_neto)}</td>
-      <td class="rv-num md-num">${vs}</td>
+      <td class="rv-num md-num md-ant"${l(1)}>${pesos(f.precio_anterior)}</td>
+      <td class="rv-num md-num md-hoy"${l(2)}>${pesos(f.precio)}</td>
+      <td class="rv-num md-num md-c-dif"${l(3)}>${difHtml(f.diferencia)}</td>
+      <td class="rv-num md-num md-c-km"${l(4)}>${f.km ?? "–"}</td>
+      <td class="rv-num md-num md-c-flete"${l(5)}>${pesos(f.flete)}</td>
+      <td class="rv-num md-num md-neto-origen"${l(6)}>${pesos(f.neto)}</td>
+      <td class="rv-num md-num md-c-com"${l(7)}>${pesos(f.comision)}</td>
+      <td class="rv-num md-num md-neto"${l(8)}>${pesos(f.neto_productor)}</td>
+      <td class="rv-num md-num md-c-usdb"${l(9)}>${dolares(f.usd_bruto)}</td>
+      <td class="rv-num md-num md-c-usdn"${l(10)}>${dolares(f.usd_neto)}</td>
+      <td class="rv-num md-num md-c-vs"${l(11)}>${vs}</td>
     </tr>`;
     if (abierto && nOf) h += `<tr class="md-detalle"><td colspan="${n}">${ofertasHtml(f)}</td></tr>`;
     return h;
@@ -71,7 +73,7 @@
     const cab = `<thead><tr>${columnas.map((c, i) => `<th${i ? ` class="md-num${i === 6 ? " md-neto-origen" : ""}"` : ""}>${c}</th>`).join("")}</tr></thead>`;
     const cuerpo = d.grupos.map((g) => `<tbody>
       <tr class="md-grupo"><th colspan="${columnas.length}">${esc(g.titulo)} <small>${g.filas.length}</small></th></tr>
-      ${g.filas.map((f) => filaHtml(f, columnas.length)).join("")}
+      ${g.filas.map((f) => filaHtml(f, columnas)).join("")}
     </tbody>`).join("");
     tabla.innerHTML = d.grupos.length ? cab + cuerpo
       : `<tbody><tr><td class="md-vacio">${d.grano ? "No hay precios de este grano." : "Todavía no hay cotizaciones."}</td></tr></tbody>`;
@@ -142,7 +144,7 @@
     // Una casilla por condición que existe (con gluten, Cámara, Art. 12, sin dato).
     const incl = new Set(datos.gluten?.condiciones || []);
     $("#md-cond").innerHTML = (datos.condiciones || []).map((c) =>
-      `<label class="im-check"><input type="checkbox" value="${esc(c.clave)}"${incl.has(c.clave) ? " checked" : ""}> ${esc(c.nombre)}</label>`).join("")
+      `<label class="md-pill"><input type="checkbox" value="${esc(c.clave)}"${incl.has(c.clave) ? " checked" : ""}><span>${esc(c.nombre)}</span></label>`).join("")
       || '<span class="rv-meta">—</span>';
     if (datos.fechas.length) { $("#md-fecha").max = datos.fechas[0]; $("#md-fecha").min = datos.fechas[datos.fechas.length - 1]; }
     pintar();

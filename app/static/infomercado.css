@@ -447,7 +447,10 @@ pre.im-original {
 }
 
 /* ---- Mercado diario ---- */
-.md-filtros { align-items: end; }
+.md-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 14px; row-gap: 12px; }
+.md-filtros > .rv-campo { flex: 0 1 160px; min-width: 120px; }
+.md-filtros > .md-checks { align-self: flex-end; min-height: 44px; justify-content: center; }
+.md-filtros > .md-cond-campo { flex: 1 1 auto; min-width: 0; }
 .md-caja { overflow-x: auto; }
 .md-tabla { min-width: 1000px; font-size: 14px; }
 .md-tabla th, .md-tabla td { padding-left: 8px; padding-right: 8px; }
@@ -484,15 +487,26 @@ pre.im-original {
 }
 .md-tabla td.md-c-dest { white-space: normal; min-width: 150px; max-width: 210px; }
 .im-tabla .md-tabla thead th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
-.md-filtros .rv-campo.md-gluten { max-width: 130px; }
+.md-filtros .rv-campo.md-gluten:not(.md-cond-campo) { max-width: 130px; }
 .md-checks { display: flex; flex-direction: column; gap: 6px; align-self: center; }
 /* Neto en el origen: columna remarcada (ámbar, para no confundirse con los grupos en verde) */
 .md-tabla .md-neto-origen { background: #FBF0DC; color: #6B4510; font-weight: 600; }
 .im-tabla .md-tabla thead th.md-neto-origen { background: #F6E3BF; color: #6B4510; }
 .md-checks .im-check { white-space: nowrap; }
-.md-cond-tit { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--rv-texto-2); }
-.md-cond { display: flex; flex-wrap: wrap; column-gap: 16px; }
-.md-cond .im-check { min-height: 32px; white-space: nowrap; }
+/* Condición del trigo: pastillas que se prenden/apagan, a la altura de los desplegables. */
+.md-cond { display: flex; flex-wrap: wrap; gap: 6px; min-height: 44px; align-items: center; }
+.md-pill { position: relative; display: inline-flex; cursor: pointer; }
+.md-pill input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.md-pill span {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px;
+  font-size: 14px; font-weight: 600; white-space: nowrap; color: var(--rv-texto-3);
+  background: var(--rv-surface); border: 1px solid var(--rv-tint-borde); transition: background .15s, border-color .15s, color .15s;
+}
+.md-pill span::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; }
+.md-pill:hover span { border-color: var(--rv-verde); }
+.md-pill input:checked + span { color: var(--rv-verde-osc); background: var(--rv-tint); border-color: var(--rv-verde); }
+.md-pill input:checked + span::before { background: currentColor; }
+.md-pill input:focus-visible + span { outline: 2px solid var(--rv-verde); outline-offset: 2px; }
 .im-subtitulo { margin-top: 22px; }
 .im-corr-acc { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .im-corr-papelera td { color: var(--rv-texto-3); }
@@ -503,3 +517,109 @@ pre.im-original {
 .im-nav-sep::before, .im-nav-sep::after { content: ""; height: 1px; background: var(--rv-tint-borde); }
 .im-nav-sep::before { width: 14px; }
 .im-nav-sep::after { flex: 1; }
+
+/* ==========================================================================
+   Celular (la app se usa sobre todo desde el teléfono)
+   ========================================================================== */
+.im-filtros-btn { display: none; }
+
+@media (max-width: 640px) {
+  /* Barra: buscador y «Cerrar sesión» (solo el ícono) en un renglón. */
+  .pt-barra { flex-wrap: nowrap; }
+  .pt-barra-acciones { width: auto; flex: none; }
+  .pt-salir-txt { display: none; }
+  #salir { width: 44px; height: 44px; padding: 0; justify-content: center; }
+
+  /* Banner compacto: sin subtítulo y con las cifras en dos columnas. */
+  .pt-hero { gap: 10px 12px; padding: 14px 16px; }
+  .pt-hero-logo { flex-basis: 38px; width: 38px; height: 38px; padding: 4px; border-radius: 10px; }
+  .pt-hero-texto { flex: 1 1 auto; }
+  .pt-hero-texto strong { font-size: 18px; }
+  .pt-hero-texto small { display: none; }
+  .pt-hero-cifras { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; width: 100%; }
+  .pt-hero-cifras strong { font-size: 16px; }
+  .pt-hero-cifras small { font-size: 9.5px; }
+
+  .pt-titulo h2 { font-size: 24px; }
+
+  /* Filtros plegables. */
+  .im-filtros-btn { display: inline-flex; align-self: flex-start; gap: 8px; }
+  .im-filtros-btn[aria-expanded="true"] .im-filtros-flecha { transform: rotate(180deg); }
+  .im-filtros.im-filtros--plegado { display: none; }
+
+  /* Tablas como tarjetas: «etiqueta … valor» por renglón. */
+  .im-tarjetas thead { display: none; }
+  .im-tarjetas, .im-tarjetas tbody { display: block; }
+  .im-tarjetas tr { display: block; padding: 12px 16px; border-bottom: 1px solid var(--rv-tint-borde); }
+  .im-tarjetas tr:last-child { border-bottom: 0; }
+  .im-tarjetas td {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 5px 0 !important; border: 0 !important; text-align: right;
+  }
+  .im-tarjetas td::before {
+    content: attr(data-l); flex: none; text-align: left;
+    font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--rv-texto-4);
+  }
+  .im-tarjetas td[data-l=""]::before, .im-tarjetas td:not([data-l])::before { content: none; }
+  .im-tarjetas td:has(> input:not([type="checkbox"])) { flex-direction: column; align-items: stretch; }
+  .im-tarjetas td:has(> input:not([type="checkbox"]))::before { margin-bottom: 2px; }
+  .im-tarjetas td > input:not([type="checkbox"]) { width: 100%; min-width: 0; }
+  .im-tarjetas td[colspan] { display: block; text-align: left; }
+  .im-tarjetas .ocultar-movil { display: none; }
+
+  .md-filtros { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .md-filtros > .rv-campo { min-width: 0; }
+  .md-filtros .rv-campo.md-gluten:not(.md-cond-campo) { max-width: none; }
+  .md-filtros > .md-checks, .md-filtros > .md-cond-campo { grid-column: 1 / -1; }
+  .md-filtros > .md-checks { min-height: 0; }
+
+  /* Mercado diario: una tarjeta por destino con lo que importa a la vista. */
+  .md-tiles { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .md-tiles > :first-child { grid-column: 1 / -1; }
+  .md-tiles .est-tile { padding: 14px 16px; }
+  .md-tiles .est-tile strong { font-size: 19px; }
+  .md-tiles .est-tile small { font-size: 10px; }
+
+  .md-caja { overflow: visible; }
+  .md-tabla { min-width: 0; font-size: 14px; }
+  .md-tabla thead { display: none; }
+  .md-tabla, .md-tabla tbody { display: block; }
+  .md-tabla tr.md-grupo, .md-tabla tr.md-grupo th { display: block; position: static; }
+  .md-tabla tr.md-fila {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "dest hoy" "dest dif" "norig nprod" "ant flete" "usdn vs";
+    gap: 2px 10px; padding: 12px 16px; border-bottom: 1px solid var(--rv-tint-borde);
+  }
+  .md-tabla tr.md-fila td {
+    display: block; padding: 0 !important; border: 0; white-space: normal;
+    position: static; max-width: none; min-width: 0; background: none; text-align: left;
+  }
+  .md-tabla tr.md-fila td.md-c-km, .md-tabla tr.md-fila td.md-c-com, .md-tabla tr.md-fila td.md-c-usdb { display: none; }
+  .md-tabla tr.md-fila td.md-c-dest { grid-area: dest; }
+  .md-tabla tr.md-fila td.md-hoy { grid-area: hoy; font-size: 17px; text-align: right; }
+  .md-tabla tr.md-fila td.md-c-dif { grid-area: dif; font-size: 13px; text-align: right; }
+  .md-tabla tr.md-fila td.md-neto-origen, .md-tabla tr.md-fila td.md-neto {
+    margin-top: 8px; padding: 6px 10px !important; border-radius: 10px; font-size: 15px;
+  }
+  .md-tabla tr.md-fila td.md-neto-origen { grid-area: norig; background: #FBF0DC; }
+  .md-tabla tr.md-fila td.md-neto { grid-area: nprod; background: var(--rv-tint); color: var(--rv-verde-osc); }
+  .md-tabla tr.md-fila td.md-ant { grid-area: ant; }
+  .md-tabla tr.md-fila td.md-c-flete { grid-area: flete; }
+  .md-tabla tr.md-fila td.md-c-usdn { grid-area: usdn; }
+  .md-tabla tr.md-fila td.md-c-vs { grid-area: vs; }
+  /* Lo secundario, chico y con su etiqueta. */
+  .md-tabla tr.md-fila td.md-ant, .md-tabla tr.md-fila td.md-c-flete,
+  .md-tabla tr.md-fila td.md-c-usdn, .md-tabla tr.md-fila td.md-c-vs {
+    margin-top: 6px; padding: 0 10px !important; font-size: 13px; color: var(--rv-texto-2); font-weight: 400;
+  }
+  .md-tabla tr.md-fila td.md-neto-origen::before, .md-tabla tr.md-fila td.md-neto::before,
+  .md-tabla tr.md-fila td.md-ant::before, .md-tabla tr.md-fila td.md-c-flete::before,
+  .md-tabla tr.md-fila td.md-c-usdn::before, .md-tabla tr.md-fila td.md-c-vs::before {
+    content: attr(data-l); display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .05em;
+    text-transform: uppercase; opacity: .75;
+  }
+  .md-tabla tr.md-fila td.md-ant::before { content: "Precio " attr(data-l); }
+  .md-tabla tr.md-detalle, .md-tabla tr.md-detalle td { display: block; }
+  .md-tabla tr.md-detalle td { padding: 10px 16px; }
+  .md-tabla td.md-vacio { display: block; }
+}

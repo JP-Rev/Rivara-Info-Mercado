@@ -72,7 +72,7 @@
       </label>
       <div class="pt-barra-acciones">
         <span class="rv-chip rv-chip--neutro rv-num pt-fecha" id="fecha"></span>
-        <button type="button" class="rv-btn rv-btn--primario" id="salir"><span data-icono="salir" data-tamano="17"></span>Cerrar sesión</button>
+        <button type="button" class="rv-btn rv-btn--primario" id="salir" aria-label="Cerrar sesión" title="Cerrar sesión"><span data-icono="salir" data-tamano="17"></span><span class="pt-salir-txt">Cerrar sesión</span></button>
       </div>
     </header>
 
@@ -151,7 +151,7 @@
           <div class="md-checks">
             <label class="im-check"><input type="checkbox" id="md-disponible" checked title="Sin entregas a meses próximos"> Solo disponible</label>
           </div>
-          <div class="rv-campo md-gluten oculto"><span class="md-cond-tit">Condición</span><div class="md-cond" id="md-cond" role="group" aria-label="Condición de calidad"></div></div>
+          <div class="rv-campo md-gluten md-cond-campo oculto"><span class="rv-label" id="md-cond-tit">Condición</span><div class="md-cond" id="md-cond" role="group" aria-labelledby="md-cond-tit"></div></div>
         </div>
         <p class="rv-nota rv-nota--error oculto" id="md-sin-ref"></p>
         <div class="est-tiles md-tiles">
@@ -247,7 +247,7 @@
         </div>
         <p class="rv-nota rv-nota--info">Cada chat (privado o grupo) que le escribe al número conectado aparece acá. Solo se guardan los mensajes de las fuentes <strong>activas</strong>. El corredor es el nombre que se ve en la tabla.</p>
         <div class="rv-card im-tabla">
-          <table class="rv-tabla">
+          <table class="rv-tabla im-tarjetas">
             <thead><tr><th>Activa</th><th>Corredor</th><th>Nombre en WhatsApp</th><th>Teléfono / grupo</th><th class="ocultar-movil">Primera vez</th></tr></thead>
             <tbody id="t-fuentes"></tbody>
           </table>
@@ -256,7 +256,7 @@
         <div class="pt-titulo im-subtitulo"><h3>Corredores de chats importados</h3></div>
         <p class="rv-nota rv-nota--info">Nombres que no son de ninguna fuente de WhatsApp: vienen de chats importados. Si al importar el campo «Corredor» quedó vacío, cada remitente aparece como corredor (a veces solo con su teléfono). Podés <strong>renombrarlo</strong> (si ponés un nombre que ya existe, se unifican) o <strong>eliminarlo</strong>: sus mensajes van a la papelera y se pueden restaurar desde acá.</p>
         <div class="rv-card im-tabla">
-          <table class="rv-tabla im-corr-tabla">
+          <table class="rv-tabla im-corr-tabla im-tarjetas">
             <thead><tr><th>Corredor</th><th class="md-num">Mensajes</th><th class="md-num">Cotizaciones</th><th class="ocultar-movil">Período</th><th>Acciones</th></tr></thead>
             <tbody id="t-corredores"></tbody>
           </table>
@@ -281,7 +281,7 @@
       <section class="pt-columna oculto" data-seccion="usuarios">
         <div class="pt-titulo"><h2>Usuarios</h2></div>
         <div class="rv-card im-tabla">
-          <table class="rv-tabla">
+          <table class="rv-tabla im-tarjetas">
             <thead><tr><th>Usuario</th><th>Nombre</th><th>Admin</th><th>Activo</th><th class="ocultar-movil">Último ingreso</th><th></th></tr></thead>
             <tbody id="t-usuarios"></tbody>
           </table>
@@ -1240,6 +1240,33 @@ $("#salir").onclick = async () => {
   try { await Promise.all([cargarOpciones(), cargarResumen()]); } catch (e) { fallo(e); }
   cargarCotizaciones();
 })();
+// ---- Celular ----
+// Tablas que en el celular se ven como tarjetas: cada celda lleva el título de
+// su columna (data-l) para mostrarlo como etiqueta. Se completa solo cada vez
+// que se repinta el cuerpo de la tabla.
+document.querySelectorAll("table.im-tarjetas").forEach((tabla) => {
+  const titulos = [...tabla.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+  const etiquetar = () => tabla.querySelectorAll("tbody tr").forEach((tr) => {
+    [...tr.children].forEach((td, i) => { if (td.colSpan === 1 && titulos[i] !== undefined) td.dataset.l = titulos[i]; });
+  });
+  tabla.querySelectorAll("tbody").forEach((tb) => new MutationObserver(etiquetar).observe(tb, { childList: true }));
+  etiquetar();
+});
+
+// Filtros plegables: en el celular ocupaban toda la pantalla antes del primer dato.
+document.querySelectorAll(".im-filtros").forEach((caja) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "rv-btn rv-btn--secundario im-filtros-btn";
+  b.setAttribute("aria-expanded", "false");
+  b.innerHTML = `${icono("filtro", 17)}<span>Filtros</span><span class="im-filtros-flecha" aria-hidden="true">▾</span>`;
+  caja.before(b);
+  caja.classList.add("im-filtros--plegado");
+  b.onclick = () => {
+    const abierto = !caja.classList.toggle("im-filtros--plegado");
+    b.setAttribute("aria-expanded", abierto);
+  };
+});
 </script>
 <script src="/static/estadisticas.js"></script>
 <script src="/static/mercado.js"></script>
