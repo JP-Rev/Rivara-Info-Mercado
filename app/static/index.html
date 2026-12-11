@@ -248,7 +248,7 @@
         <p class="rv-nota rv-nota--info">Cada chat (privado o grupo) que le escribe al número conectado aparece acá. Solo se guardan los mensajes de las fuentes <strong>activas</strong>. El corredor es el nombre que se ve en la tabla.</p>
         <div class="rv-card im-tabla">
           <table class="rv-tabla">
-            <thead><tr><th>Activa</th><th>Corredor</th><th>Nombre en WhatsApp</th><th class="ocultar-movil">Identificador</th><th class="ocultar-movil">Primera vez</th></tr></thead>
+            <thead><tr><th>Activa</th><th>Corredor</th><th>Nombre en WhatsApp</th><th>Teléfono / grupo</th><th class="ocultar-movil">Primera vez</th></tr></thead>
             <tbody id="t-fuentes"></tbody>
           </table>
         </div>
@@ -1012,6 +1012,24 @@ $("#cfg-controlar").onclick = async () => {
 };
 
 // ---- Fuentes ----
+// "5492346566321@s.whatsapp.net" → "+54 9 2346 56-6321"; los grupos, con su etiqueta.
+const AREAS_3 = new Set("220 221 223 230 236 237 249 260 261 263 264 266 280 291 294 297 299 341 342 343 345 348 351 353 358 362 364 370 376 379 380 381 383 385 387 388".split(" "));
+function telefono(numero) {
+  const m = /^549(\d{10})$/.exec(numero);
+  if (!m) return "+" + numero;
+  const n = m[1];
+  const area = n.startsWith("11") ? 2 : AREAS_3.has(n.slice(0, 3)) ? 3 : 4;
+  const local = n.slice(area);
+  return `+54 9 ${n.slice(0, area)} ${local.slice(0, -4)}-${local.slice(-4)}`;
+}
+function identificador(jid) {
+  const [id, dominio] = (jid || "").split("@");
+  if (dominio === "g.us") return `<span class="rv-chip rv-chip--neutro">Grupo</span> <small class="im-jid" title="${esc(jid)}">${esc(id)}</small>`;
+  if (dominio === "s.whatsapp.net" && /^\d+$/.test(id)) return `<span class="rv-num">${esc(telefono(id))}</span>`;
+  return `<small class="im-jid">${esc(jid)}</small>`;
+}
+const nombreUtil = (n) => !!n && n.trim().length > 1 && /[A-Za-zÀ-ÿ]/.test(n);
+
 async function cargarFuentes() {
   let fs;
   try { fs = await api("/api/fuentes"); } catch (e) { return fallo(e); }
@@ -1019,7 +1037,7 @@ async function cargarFuentes() {
   $("#t-fuentes").innerHTML = fs.map((f) => `<tr>
     <td><input type="checkbox" data-id="${f.id}" class="f-activo" aria-label="Activa" ${f.activo ? "checked" : ""}></td>
     <td><input class="rv-input im-celda-input f-corr" data-id="${f.id}" value="${esc(f.corredor)}" placeholder="Nombre del corredor"></td>
-    <td>${esc(f.nombre) || nada}</td><td class="ocultar-movil im-jid">${esc(f.jid)}</td>
+    <td>${nombreUtil(f.nombre) ? esc(f.nombre) : nada}</td><td>${identificador(f.jid)}</td>
     <td class="ocultar-movil im-fecha rv-num">${esc(fechaCorta(f.creado_en))}</td></tr>`).join("")
     || `<tr><td colspan="5" class="pt-vacio">Todavía no escribió nadie al número conectado. Cuando un corredor mande un mensaje,
       su chat aparece acá: tildá <strong>Activa</strong> y poné el nombre del corredor.</td></tr>`;
