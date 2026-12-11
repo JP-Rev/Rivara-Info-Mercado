@@ -311,10 +311,16 @@ def opciones(s: Session = Depends(get_session)):
     def distintos(col):
         return [v for v in s.scalars(select(col).distinct().order_by(col)) if v]
 
+    # Corredor de una fuente desactivada (y de ninguna activa): no se ofrece en
+    # los filtros. Sus mensajes siguen guardados; al reactivarla vuelve a aparecer.
+    fuentes = s.execute(select(Fuente.corredor, Fuente.activo).where(Fuente.corredor.is_not(None))).all()
+    activos = {c for c, a in fuentes if a}
+    ocultos = {c for c, a in fuentes if not a} - activos
     return {
         "granos": distintos(Cotizacion.grano),
         "corredores": [v for v in s.scalars(
-            select(Mensaje.corredor).where(Mensaje.eliminado.is_(False)).distinct().order_by(Mensaje.corredor)) if v],
+            select(Mensaje.corredor).where(Mensaje.eliminado.is_(False)).distinct().order_by(Mensaje.corredor))
+            if v and v not in ocultos],
         "destinos": distintos(Cotizacion.destino),
         "granos_catalogo": list(GRANOS),
     }
