@@ -20,6 +20,8 @@ def entorno(monkeypatch):
     monkeypatch.setattr(config, "SMTP_HOST", "notificador")
     monkeypatch.setattr(config, "MAIL_FROM", "avisos@example.com")
     monkeypatch.setattr(config, "MONITOR_FALLOS_PARA_AVISAR", 2)
+    monkeypatch.setattr(config, "MONITOR_SILENCIO_HORAS", 0)
+    monkeypatch.setattr(monitor, "_ultimo_webhook", None)
     monkeypatch.setattr(monitor, "consultar_evolution", lambda: (estado["ok"], estado["detalle"]))
     monkeypatch.setattr(correo, "enviar", lambda para, asunto, cuerpo: enviados.append((para, asunto, cuerpo)))
     with SessionLocal() as s:
@@ -217,3 +219,34 @@ def test_migrar_cotizaciones_viejas(tmp_path, monkeypatch):
     assert cols["precio"]["nullable"] and {"modalidad", "prima", "referencia", "fijacion"} <= set(cols)
     filas = sqlite3.connect(ruta).execute("SELECT grano, precio, moneda, modalidad FROM cotizaciones ORDER BY id").fetchall()
     assert filas == [("Soja", 330, "USD", "precio"), ("Maíz", 180000, "ARS", "precio")]
+
+
+def test_conectado_pero_sin_mensajes(entorno, monkeypatch):
+    s, estado, enviados = entorno
+    monkeypatch.setattr(config, "MONITOR_SILENCIO_HORAS", 3)
+    martes = datetime(2026, 12, 1, 9, 0)
+    monitor.registrar_webhook(martes)
+    monitor.controlar(s, martes + timedelta(hours=2, minutes=59))
+    assert enviados == []
+    r = monitor.controlar(s, martes + timedelta(hours=3))
+    assert [a for _, a, _ in enviados] == ["[Info Mercado] WhatsApp conectado pero no entran mensajes"]
+    assert "docker restart evolution-api" in enviados[0][2]
+    assert r["estado"] == "conectado" and r["silencio_desde"] == "2026-12-01T09:00:00"
+    monitor.controlar(s, martes + timedelta(hours=4))  # no repite
+    assert len(enviados) == 1
+
+    monitor.registrar_webhook(martes + timedelta(hours=4, minutes=30))
+    r = monitor.controlar(s, martes + timedelta(hours=5))
+    assert enviados[-1][1] == "[Info Mercado] Volvieron a entrar mensajes" and r["silencio_desde"] is None
+
+
+def test_silencio_no_cuenta_noche_ni_fin_de_semana(entorno, monkeypatch):
+    s, estado, enviados = entorno
+    monkeypatch.setattr(config, "MONITOR_SILENCIO_HORAS", 3)
+    monitor.registrar_webhook(datetime(2026, 12, 4, 18, 0))  # viernes 18 h
+    monitor.controlar(s, datetime(2026, 12, 5, 12, 0))   # sábado: no controla
+    monitor.controlar(s, datetime(2026, 12, 7, 7, 0))    # lunes antes de las 8
+    monitor.controlar(s, datetime(2026, 12, 7, 10, 59))  # lunes, menos de 3 h desde las 8
+    assert enviados == []
+    monitor.controlar(s, datetime(2026, 12, 7, 11, 0))
+    assert len(enviados) == 1 and "08:00" in enviados[0][2]

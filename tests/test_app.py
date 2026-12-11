@@ -453,3 +453,28 @@ def test_grupo_nuevo_trae_nombre_y_muestra_quien_escribio(monkeypatch):
     assert r["errores"] == [] and r["contactos"] >= 1
     f = next(f for f in cliente.get("/api/fuentes").json() if f["jid"] == CONTACTO)
     assert f["nombre"] == "Diaz Riganti Cereales"
+
+
+def test_comunidad_existente_sin_nombre_lo_completa_al_escribir(monkeypatch):
+    """Fuente de grupo creada sin nombre (antes de tener la clave, o comunidad cuyo
+    findGroupInfos no trae el nombre): el próximo mensaje lo completa desde fetchAllGroups."""
+    from app import main as _main
+    from app.models import Fuente
+    comunidad = "120363407024346415@g.us"
+
+    def falso(metodo, ruta, cuerpo=None, timeout=20):
+        if ruta.startswith("/group/findGroupInfos/"):
+            return {"id": comunidad}  # sin subject
+        if ruta.startswith("/group/fetchAllGroups/"):
+            return [{"id": comunidad, "subject": "McDonald Pelz - E. Rios"}]
+        raise AssertionError(ruta)
+
+    monkeypatch.setattr(nombres, "_api", falso)
+    monkeypatch.setattr(_config, "EVOLUTION_API_KEY", "clave-test")
+    monkeypatch.setattr(_main, "_grupos_consultados", set())
+    with SessionLocal() as s:
+        s.add(Fuente(jid=comunidad, nombre=None, corredor="Duka 4", activo=True))
+        s.commit()
+    cliente.post("/webhook/evolution?token=secreto-test", json=payload("Trigo Rosario 200000", jid=comunidad, wa_id="K1"))
+    f = next(f for f in cliente.get("/api/fuentes").json() if f["jid"] == comunidad)
+    assert f["nombre"] == "McDonald Pelz - E. Rios" and f["corredor"] == "Duka 4"

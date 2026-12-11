@@ -69,6 +69,7 @@ async def mismo_origen(request: Request, call_next):
 
 # --------------------------------------------------------------------------- webhook
 
+_grupos_consultados: set[str] = set()
 
 @app.post("/webhook/evolution")
 @app.post("/webhook/evolution/{evento}")
@@ -76,6 +77,7 @@ async def webhook_evolution(request: Request, token: str = "", evento: str | Non
     if not config.WEBHOOK_TOKEN or not secrets.compare_digest(token, config.WEBHOOK_TOKEN):
         raise HTTPException(403, "token inválido")
     payload = await request.json()
+    monitor.registrar_webhook()
     if evento and "event" not in payload:
         payload["event"] = evento
     resultado = []
@@ -88,13 +90,20 @@ async def webhook_evolution(request: Request, token: str = "", evento: str | Non
                 corredor=None if m["es_grupo"] else m["remitente"],
                 activo=config.AUTO_ACTIVAR_FUENTES,
             )
-            if m["es_grupo"] and config.EVOLUTION_API_KEY:
-                try:
-                    fuente.nombre = await asyncio.to_thread(nombres.nombre_grupo, m["chat_jid"])
-                except nombres.EvolutionError as e:
-                    log.info("webhook: no se pudo leer el nombre del grupo: %s", e)
             s.add(fuente)
-            s.commit()
+        if not nombres.nombre_util(fuente.nombre, fuente.jid):
+            # Fuente sin "Nombre en WhatsApp": el grupo (o comunidad) se consulta a
+            # Evolution una vez por arranque; el contacto toma el nombre del mensaje.
+            if m["es_grupo"]:
+                if config.EVOLUTION_API_KEY and fuente.jid not in _grupos_consultados:
+                    _grupos_consultados.add(fuente.jid)
+                    try:
+                        fuente.nombre = await asyncio.to_thread(nombres.nombre_grupo, fuente.jid) or fuente.nombre
+                    except nombres.EvolutionError as e:
+                        log.info("webhook: no se pudo leer el nombre del grupo: %s", e)
+            else:
+                fuente.nombre = nombres.nombre_util(m["remitente"], fuente.jid) or fuente.nombre
+        s.commit()
         if not fuente.activo:
             log.info("webhook: chat %s inactivo, mensaje descartado (activalo en Fuentes)", fuente.id)
             resultado.append({"wa_id": m["wa_id"], "estado": "ignorado (fuente inactiva)"})
@@ -367,7 +376,7 @@ def alertas(s: Session = Depends(get_session)):
     ultimos = s.scalars(select(Mensaje).where(_PENDIENTE).order_by(Mensaje.fecha.desc()).limit(5)).all()
     wa = monitor.estado(s)
     return {"pendientes": total, "items": [_mensaje(m) for m in ultimos],
-            "whatsapp": {k: wa[k] for k in ("activo", "estado", "detalle", "caido_desde")},
+            "whatsapp": {k: wa[k] for k in ("activo", "estado", "detalle", "caido_desde", "silencio_desde")},
             "dolar": dolar.estado(s)}
 
 

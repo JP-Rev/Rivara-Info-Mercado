@@ -39,6 +39,12 @@ MONITOR_HORA_HASTA = int(os.getenv("MONITOR_HORA_HASTA", "21"))  # 21:00
 # avisar: así un corte de segundos no manda mail y uno real no espera una hora.
 MONITOR_REINTENTO_SEG = max(30, int(os.getenv("MONITOR_REINTENTO_SEG", "300")))
 MONITOR_FALLOS_PARA_AVISAR = max(1, int(os.getenv("MONITOR_FALLOS_PARA_AVISAR", "2")))
+# Sesión "colgada": Evolution dice conectado pero no entra ningún mensaje.
+# De lunes a viernes, si pasan MONITOR_SILENCIO_HORAS sin mensajes (contando
+# desde MONITOR_SILENCIO_DESDE, para no sumar la noche ni el fin de semana),
+# se avisa por mail. 0 lo apaga.
+MONITOR_SILENCIO_HORAS = float(os.getenv("MONITOR_SILENCIO_HORAS", "3"))
+MONITOR_SILENCIO_DESDE = int(os.getenv("MONITOR_SILENCIO_DESDE", "8"))  # 08:00
 
 # --- Dólar BNA divisa (venta), para convertir USD <-> pesos ------------------
 # Se consulta desde DOLAR_HORA_DESDE cada DOLAR_INTERVALO_MIN hasta que el BNA

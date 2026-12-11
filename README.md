@@ -282,6 +282,15 @@ cuando vuelve, **«WhatsApp reconectado»**. Además manda un **informe periódi
 control y el correo siguen funcionando. Mientras está caído, todos los usuarios
 ven un cartel rojo arriba.
 
+**Sesión colgada:** a veces, después de un corte de WhatsApp, Evolution sigue
+diciendo «conectado» pero no entra ningún mensaje. Si de lunes a viernes pasan
+3 h sin mensajes (contando desde las 08:00, así no suma la noche ni el fin de
+semana) llega **«WhatsApp conectado pero no entran mensajes»**, con el arreglo:
+`sudo docker restart evolution-api` (no hace falta escanear el QR). Cuando
+vuelven a entrar, llega **«Volvieron a entrar mensajes»**. Un feriado puede dar
+un aviso falso. Ajustes: `MONITOR_SILENCIO_HORAS` (3; 0 lo apaga) y
+`MONITOR_SILENCIO_DESDE` (8).
+
 - Destinatarios e intervalo del informe: menú **Configuración** (solo admin),
   con botón «Enviar mail de prueba» y «Comprobar ahora».
 - El correo sale por el relay `notificador` de Rivara-Infraestructura

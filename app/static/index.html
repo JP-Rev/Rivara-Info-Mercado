@@ -909,9 +909,11 @@ $("#capa-msg").onclick = (e) => { if (e.target === e.currentTarget) cerrarMensaj
 const fechaHora = (iso) => iso ? fechaCorta(iso.replace("T", " ").slice(0, 16)) : "";
 function pintarWhatsapp(wa) {
   const caido = wa && wa.activo && wa.estado === "caido";
-  $("#wa-caido").classList.toggle("oculto", !caido);
-  $("#nav-wa-caido").classList.toggle("oculto", !caido);
+  const mudo = wa && wa.activo && !caido && wa.silencio_desde;
+  $("#wa-caido").classList.toggle("oculto", !caido && !mudo);
+  $("#nav-wa-caido").classList.toggle("oculto", !caido && !mudo);
   if (caido) $("#wa-caido").innerHTML = `<strong>WhatsApp desconectado desde ${esc(fechaHora(wa.caido_desde))}.</strong> No están entrando los mensajes de los corredores. ${esc(wa.detalle || "")}`;
+  else if (mudo) $("#wa-caido").innerHTML = `<strong>No entran mensajes de WhatsApp desde ${esc(fechaHora(wa.silencio_desde))}.</strong> Evolution dice conectado pero la sesión parece colgada: en el servidor, <code>sudo docker restart evolution-api</code>.`;
 }
 
 // ---- Dólar BNA: a la vista en la banda superior ----

@@ -3,6 +3,9 @@
 - Consulta el estado de la instancia una vez por hora, de 05:00 a 21:00.
 - Si falla, repite a los 5 minutos; con MONITOR_FALLOS_PARA_AVISAR fallos
   seguidos manda "WhatsApp desconectado". Cuando vuelve, manda "WhatsApp reconectado".
+- Si dice conectado pero no entra ningún mensaje en MONITOR_SILENCIO_HORAS
+  (días hábiles), manda "no entran mensajes": la sesión quedó colgada y se
+  arregla reiniciando el contenedor de Evolution.
 - Cada N días (configurable, 15 por defecto) manda un informe con el estado,
   esté conectado o no: confirma que el control y el correo siguen andando.
 
@@ -31,6 +34,15 @@ from .models import Ajuste
 log = logging.getLogger("uvicorn.error")
 
 INFORME_DIAS_DEFECTO = 15
+
+# Hora (Argentina) del último webhook de Evolution. En memoria: al reiniciar la
+# app arranca a contar de nuevo, así un reinicio no dispara un aviso falso.
+_ultimo_webhook: datetime | None = None
+
+
+def registrar_webhook(t: datetime | None = None) -> None:
+    global _ultimo_webhook
+    _ultimo_webhook = t or _ahora()
 _RE_MAIL = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[a-z]{2,}$", re.I)
 
 
@@ -96,6 +108,8 @@ def estado(s: Session) -> dict:
         "caido_desde": leer(s, "wa_caido_desde"),
         "ultimo_informe": leer(s, "wa_ultimo_informe"),
         "error_mail": leer(s, "mail_ultimo_error"),
+        "ultimo_mensaje": _ultimo_webhook.isoformat(timespec="seconds") if _ultimo_webhook else None,
+        "silencio_desde": leer(s, "wa_silencio_desde") if leer(s, "wa_aviso_silencio") == "1" else None,
     }
 
 
@@ -215,11 +229,61 @@ def controlar(s: Session, ahora: datetime | None = None) -> dict:
         elif previo == "desconocido":
             guardar(s, "wa_estado", "desconocido")
 
+    if ok:
+        _controlar_silencio(s, ahora)
+
     _informe_periodico(s, ahora)
     s.commit()
     if leer(s, "wa_estado") != previo:
         log.info("monitor: WhatsApp %s → %s (%s)", previo, leer(s, "wa_estado"), detalle)
     return estado(s)
+
+
+def silencio(ahora: datetime) -> timedelta | None:
+    """Tiempo sin mensajes que cuenta para el aviso (None si no corresponde controlar).
+
+    Solo de lunes a viernes, y sin contar antes de MONITOR_SILENCIO_DESDE: el
+    lunes a las 11 con 3 h de umbral avisa si no entró nada desde las 8.
+    """
+    global _ultimo_webhook
+    if config.MONITOR_SILENCIO_HORAS <= 0 or ahora.weekday() >= 5:
+        return None
+    if _ultimo_webhook is None:  # recién arrancó la app: empieza a contar ahora
+        _ultimo_webhook = ahora
+    inicio = ahora.replace(hour=config.MONITOR_SILENCIO_DESDE, minute=0, second=0, microsecond=0)
+    if ahora < inicio:
+        return None
+    return ahora - max(_ultimo_webhook, inicio)
+
+
+def _controlar_silencio(s: Session, ahora: datetime) -> None:
+    avisado = leer(s, "wa_aviso_silencio") == "1"
+    sin = silencio(ahora)
+    if sin is not None and sin >= timedelta(hours=config.MONITOR_SILENCIO_HORAS):
+        if avisado:
+            return
+        desde = ahora - sin
+        guardar(s, "wa_silencio_desde", desde.isoformat(timespec="seconds"))
+        ultimo = f"El último entró el {_hora(_ultimo_webhook)}." if _ultimo_webhook and _ultimo_webhook < desde else ""
+        cuerpo = (f"Evolution API dice que WhatsApp está conectado, pero desde las {_hora(desde)} "
+                  f"({_duracion(sin)}) no entró ningún mensaje. {ultimo}\n\n"
+                  "Suele pasar después de un corte de WhatsApp: la sesión queda «colgada».\n\n"
+                  "Cómo arreglarlo (no hace falta escanear el QR):\n"
+                  "  sudo docker restart evolution-api\n\n"
+                  "Para verificar, en el log tiene que aparecer «CONNECTED TO WHATSAPP»:\n"
+                  "  sudo docker logs --since 2m evolution-api 2>&1 | tail -20\n\n"
+                  "Si es feriado o los corredores no mandaron nada, ignorá este aviso.\n"
+                  "Cuando vuelvan a entrar mensajes te llega otro mail.")
+        if _mail(s, "[Info Mercado] WhatsApp conectado pero no entran mensajes", cuerpo):
+            guardar(s, "wa_aviso_silencio", "1")
+        log.warning("monitor: %s sin mensajes de WhatsApp", _duracion(sin))
+    elif avisado and _ultimo_webhook and _ultimo_webhook > _fecha(leer(s, "wa_silencio_desde")):
+        if _mail(s, "[Info Mercado] Volvieron a entrar mensajes",
+                 f"Volvieron a entrar mensajes de WhatsApp ({_hora(_ultimo_webhook)}).\n"
+                 f"No entraba nada desde las {_hora(_fecha(leer(s, 'wa_silencio_desde')))}.\n\n"
+                 "Los mensajes de ese período pueden faltar: si falta alguno, se puede importar el chat exportado."):
+            guardar(s, "wa_aviso_silencio", "0")
+            guardar(s, "wa_silencio_desde", None)
 
 
 def _informe_periodico(s: Session, ahora: datetime) -> None:

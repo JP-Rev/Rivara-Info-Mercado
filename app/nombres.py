@@ -80,9 +80,16 @@ def grupos() -> dict[str, str]:
 
 
 def nombre_grupo(jid: str) -> str | None:
-    res = _api("GET", f"/group/findGroupInfos/{_instancia()}?groupJid={quote(jid)}", timeout=10)
-    g = res if isinstance(res, dict) else {}
-    return nombre_util(g.get("subject") or g.get("name"), jid)
+    """Nombre de un grupo. En las comunidades findGroupInfos a veces no trae el
+    nombre del grupo de avisos: entonces se busca en la lista de todos los grupos."""
+    try:
+        res = _api("GET", f"/group/findGroupInfos/{_instancia()}?groupJid={quote(jid)}", timeout=10)
+        g = res if isinstance(res, dict) else {}
+        nombre = nombre_util(g.get("subject") or g.get("name"), jid)
+    except EvolutionError as e:
+        log.info("nombres: findGroupInfos %s: %s", jid, e)
+        nombre = None
+    return nombre or grupos().get(jid)
 
 
 def contactos() -> dict[str, str]:
