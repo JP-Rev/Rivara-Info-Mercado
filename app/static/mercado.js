@@ -46,8 +46,8 @@
       <td class="rv-num md-num md-hoy">${pesos(f.precio)}</td>
       <td class="rv-num md-num">${difHtml(f.diferencia)}</td>
       <td class="rv-num md-num">${f.km ?? "–"}</td>
-      <td class="rv-num md-num md-flete">${pesos(f.flete)}</td>
-      <td class="rv-num md-num">${pesos(f.neto)}</td>
+      <td class="rv-num md-num">${pesos(f.flete)}</td>
+      <td class="rv-num md-num md-neto-origen">${pesos(f.neto)}</td>
       <td class="rv-num md-num">${pesos(f.comision)}</td>
       <td class="rv-num md-num md-neto">${pesos(f.neto_productor)}</td>
       <td class="rv-num md-num">${dolares(f.usd_bruto)}</td>
@@ -68,7 +68,7 @@
       "Km", `Flete ${origen}`, `Neto ${origen}`, `Comisión ${num(a.comision_pct, 2)}%`, "Neto productor",
       "USD dest.", `USD ${origen}`, "Vs. mejor",
     ];
-    const cab = `<thead><tr>${columnas.map((c, i) => `<th${i ? ` class="md-num${i === 5 ? " md-flete" : ""}"` : ""}>${c}</th>`).join("")}</tr></thead>`;
+    const cab = `<thead><tr>${columnas.map((c, i) => `<th${i ? ` class="md-num${i === 6 ? " md-neto-origen" : ""}"` : ""}>${c}</th>`).join("")}</tr></thead>`;
     const cuerpo = d.grupos.map((g) => `<tbody>
       <tr class="md-grupo"><th colspan="${columnas.length}">${esc(g.titulo)} <small>${g.filas.length}</small></th></tr>
       ${g.filas.map((f) => filaHtml(f, columnas.length)).join("")}

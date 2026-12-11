@@ -486,7 +486,7 @@ pre.im-original {
 .im-tabla .md-tabla thead th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
 .md-filtros .rv-campo.md-gluten { max-width: 130px; }
 .md-checks { display: flex; flex-direction: column; gap: 6px; align-self: center; }
-/* Flete desde el origen: columna remarcada (ámbar, para no confundirse con los grupos en verde) */
-.md-tabla .md-flete { background: #FBF0DC; color: #6B4510; font-weight: 600; }
-.im-tabla .md-tabla thead th.md-flete { background: #F6E3BF; color: #6B4510; }
+/* Neto en el origen: columna remarcada (ámbar, para no confundirse con los grupos en verde) */
+.md-tabla .md-neto-origen { background: #FBF0DC; color: #6B4510; font-weight: 600; }
+.im-tabla .md-tabla thead th.md-neto-origen { background: #F6E3BF; color: #6B4510; }
 .md-checks .im-check { white-space: nowrap; }
