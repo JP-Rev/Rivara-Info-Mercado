@@ -431,6 +431,13 @@ pre.im-original {
 .est-tabla-caja { max-height: 320px; overflow: auto; }
 .est-tabla td small { color: var(--rv-texto-3); }
 .est-dos { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
+.est-loc-filtros { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 240px) 1fr; gap: 10px 14px; align-items: end; }
+.est-loc-filtros .est-elegidos { grid-column: auto; align-self: center; }
+.est-loc-filtros .rv-select { height: 42px; padding: 0 14px; font-size: 14px; }
+@media (max-width: 640px) {
+  .est-loc-filtros { grid-template-columns: 1fr 1fr; }
+  .est-loc-filtros .est-elegidos { grid-column: 1 / -1; }
+}
 .est-ranking { display: flex; flex-direction: column; gap: 2px; }
 .est-rank-fila { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr auto; gap: 10px; align-items: center; padding: 6px 6px;
   border: 0; background: none; border-radius: var(--rv-r-sm); cursor: pointer; text-align: left; font: inherit; color: var(--rv-texto); }

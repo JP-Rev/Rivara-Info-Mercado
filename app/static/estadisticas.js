@@ -1,10 +1,10 @@
-// Estadísticas: evolución de precios (mediana) y actividad. SVG propio, sin librerías.
+// Estadísticas: mediana de precios, neto por localidad y dólar. SVG propio, sin librerías.
 // Usa $, api, esc, num, num2, fallo y pintarIconos de index.html.
 (() => {
   const SERIES = ["var(--est-s1)", "var(--est-s2)", "var(--est-s3)"];  // orden fijo: el color sigue al destino
   const SALTO_DIAS = { dia: 4, semana: 22, mes: 63 };  // más separación que esto = hueco, la línea se corta
   const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-  let datos = null, elegidos = null;
+  let datos = null, elegidos = null, locs = null;
 
   const svg = (tag, attrs = {}) => {
     const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -34,25 +34,27 @@
     return r;
   }
 
-  const tip = () => $("#est-tip");
-  function mostrarTip(html, x, y) {
-    const t = tip(); t.innerHTML = html; t.classList.remove("oculto");
+  function mostrarTip(html, x, y, t = $("#est-tip")) {
+    t.innerHTML = html; t.classList.remove("oculto");
     const caja = t.parentElement.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
     let left = x - caja.left + 14, top = y - caja.top - h - 12;
     if (left + w > caja.width) left = x - caja.left - w - 14;
     if (top < 0) top = y - caja.top + 16;
     t.style.left = `${Math.max(0, left)}px`; t.style.top = `${top}px`;
   }
-  const ocultarTip = () => tip().classList.add("oculto");
+  const ocultarTip = () => document.querySelectorAll(".est-tip").forEach((t) => t.classList.add("oculto"));
 
   // ---- Línea: una serie por destino, mediana por período ----
-  function linea(el, series, moneda, agrupado) {
+  // o: { fmt, fmtEje, saltoDias, tip, vacio, nombre, contar } para reutilizarla con otras magnitudes.
+  function linea(el, series, moneda, agrupado, o = {}) {
+    const fmt = o.fmt || ((v) => precio(v, moneda)), fmtEje = o.fmtEje || ((v) => precioCorto(v, moneda));
+    const contar = o.contar ?? ((n) => `${n} ${n === 1 ? "precio" : "precios"}`);
     el.innerHTML = "";
     const con = series.filter((s) => s.puntos.length);
-    if (!con.length) { el.innerHTML = '<p class="pt-vacio">No hay precios en esta moneda para el período elegido.</p>'; return; }
+    if (!con.length) { el.innerHTML = `<p class="pt-vacio">${o.vacio || "No hay precios en esta moneda para el período elegido."}</p>`; return; }
     const angosto = el.clientWidth < 560;
     const W = el.clientWidth, H = angosto ? 240 : 320;
-    const m = { t: 12, r: angosto || con.length > 3 ? 12 : 150, b: 28, l: angosto ? 56 : 70 };
+    const m = { t: 12, r: angosto || con.length > 3 || o.sinRotulo ? 12 : 150, b: 28, l: angosto ? 56 : 70 };
     const todas = con.flatMap((s) => s.puntos);
     const tiempos = [...new Set(todas.map((p) => p.t))].sort();
     const t0 = aFecha(tiempos[0]).getTime(), t1 = aFecha(tiempos.at(-1)).getTime();
@@ -60,13 +62,13 @@
     const X = (t) => t1 === t0 ? m.l + (W - m.l - m.r) / 2 : m.l + (aFecha(t).getTime() - t0) / (t1 - t0) * (W - m.l - m.r);
     const Y = (v) => H - m.b - (v - ys[0]) / (ys.at(-1) - ys[0]) * (H - m.t - m.b);
     const s = svg("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img",
-      "aria-label": `Evolución de la mediana de precios: ${con.map((x) => x.destino).join(", ")}` });
+      "aria-label": `${o.nombre || "Evolución de la mediana de precios"}: ${con.map((x) => x.destino).join(", ")}` });
 
     // Grilla y ejes, recesivos
     for (const v of ys) {
       s.append(svg("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), class: "est-grilla" }));
       const tx = svg("text", { x: m.l - 8, y: Y(v) + 4, class: "est-eje", "text-anchor": "end" });
-      tx.textContent = precioCorto(v, moneda); s.append(tx);
+      tx.textContent = fmtEje(v); s.append(tx);
     }
     const nx = angosto ? 3 : 6, pasoX = Math.max(1, Math.ceil(tiempos.length / nx));
     tiempos.forEach((t, i) => {
@@ -79,7 +81,7 @@
     });
 
     // Series: se cortan en los huecos; un punto aislado lleva marcador
-    const salto = SALTO_DIAS[agrupado] * 864e5;
+    const salto = (o.saltoDias ?? SALTO_DIAS[agrupado]) * 864e5;
     con.forEach((serie) => {
       const color = SERIES[series.indexOf(serie)];
       const tramos = [];
@@ -119,48 +121,13 @@
         const p = serie.puntos.find((q) => q.t === t);
         marcadores[i].setAttribute("visibility", p ? "visible" : "hidden");
         if (p) { marcadores[i].setAttribute("cx", X(t)); marcadores[i].setAttribute("cy", Y(p.v)); }
-        return `<div class="est-tip-fila"><span class="est-punto" style="background:${SERIES[series.indexOf(serie)]}"></span>${esc(serie.destino)}<strong>${p ? precio(p.v, moneda) : "—"}</strong>${p ? `<small>${p.n} ${p.n === 1 ? "precio" : "precios"}</small>` : ""}</div>`;
+        return `<div class="est-tip-fila"><span class="est-punto" style="background:${SERIES[series.indexOf(serie)]}"></span>${esc(serie.destino)}<strong>${p ? fmt(p.v) : "—"}</strong>${p && p.n != null && contar ? `<small>${contar(p.n)}</small>` : ""}</div>`;
       }).join("");
-      mostrarTip(`<div class="est-tip-titulo">${esc(etiquetaPeriodo(t, agrupado))}</div>${filas}`, ev.clientX, ev.clientY);
+      mostrarTip(`<div class="est-tip-titulo">${esc(etiquetaPeriodo(t, agrupado))}</div>${filas}`, ev.clientX, ev.clientY, o.tip);
     };
     zona.addEventListener("pointermove", leer);
     zona.addEventListener("pointerdown", leer);
     zona.addEventListener("pointerleave", () => { ocultarTip(); guia.setAttribute("visibility", "hidden"); marcadores.forEach((c) => c.setAttribute("visibility", "hidden")); });
-    el.append(s);
-  }
-
-  // ---- Barras: precios recibidos por mes ----
-  function barras(el, meses) {
-    el.innerHTML = "";
-    if (!meses.length) { el.innerHTML = '<p class="pt-vacio">Sin precios en el período.</p>'; return; }
-    const angosto = el.clientWidth < 560;
-    const W = el.clientWidth, H = angosto ? 170 : 200, m = { t: 10, r: 8, b: 26, l: 44 };
-    const ys = marcas(0, Math.max(...meses.map((x) => x.n)), 4);
-    const banda = (W - m.l - m.r) / meses.length, ancho = Math.max(1, banda - 2);  // 2 px de aire entre barras
-    const Y = (v) => H - m.b - v / ys.at(-1) * (H - m.t - m.b);
-    const s = svg("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Precios recibidos por mes" });
-    for (const v of ys) {
-      s.append(svg("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), class: "est-grilla" }));
-      const tx = svg("text", { x: m.l - 6, y: Y(v) + 4, class: "est-eje", "text-anchor": "end" });
-      tx.textContent = num(v); s.append(tx);
-    }
-    const paso = Math.max(1, Math.ceil(meses.length / (angosto ? 4 : 8)));
-    meses.forEach((x, i) => {
-      const bx = m.l + i * banda + 1, alto = H - m.b - Y(x.n), r = Math.min(4, ancho / 2, alto);
-      // Extremo redondeado arriba, base recta sobre el eje
-      const d = `M${bx},${H - m.b}V${Y(x.n) + r}Q${bx},${Y(x.n)} ${bx + r},${Y(x.n)}H${bx + ancho - r}Q${bx + ancho},${Y(x.n)} ${bx + ancho},${Y(x.n) + r}V${H - m.b}Z`;
-      s.append(svg("path", { d, class: "est-barra" }));
-      const hit = svg("rect", { x: m.l + i * banda, y: m.t, width: banda, height: H - m.t - m.b, fill: "transparent" });
-      const [a, mm] = x.mes.split("-");
-      const ver = (ev) => mostrarTip(`<div class="est-tip-titulo">${MESES[+mm - 1]} ${a}</div><div class="est-tip-fila"><strong>${num(x.n)}</strong> precios</div>`, ev.clientX, ev.clientY);
-      hit.addEventListener("pointermove", ver); hit.addEventListener("pointerdown", ver);
-      hit.addEventListener("pointerleave", ocultarTip);
-      s.append(hit);
-      if (i % paso === 0) {
-        const tx = svg("text", { x: m.l + i * banda + banda / 2, y: H - 8, class: "est-eje", "text-anchor": "middle" });
-        tx.textContent = `${MESES[+mm - 1]} ${a.slice(2)}`; s.append(tx);
-      }
-    });
     el.append(s);
   }
 
@@ -186,8 +153,12 @@
     const v = r.variacion;
     $("#est-t-var").textContent = v == null ? "–" : `${v > 0 ? "▲ +" : v < 0 ? "▼ −" : ""}${num(Math.abs(v), 1)} %`;
     $("#est-t-var-meta").textContent = r.previo ? `contra ${etiquetaPeriodo(r.previo.t, d.agrupado)}: ${precio(r.previo.v, d.moneda)}` : "Falta un período anterior para comparar";
-    $("#est-t-n").textContent = num(r.cotizaciones);
-    $("#est-t-n-meta").textContent = `de ${d.grano}${d.desde ? " desde el " + d.desde.split("-").reverse().join("/") : ", todo el historial"} · ${r.corredores} ${r.corredores === 1 ? "corredor" : "corredores"}`;
+    const dl = d.dolar, tipoTc = dl.tipo === "venta" ? "vendedor" : "comprador";
+    $("#est-t-dolar-tit").textContent = `Dólar BNA divisa ${tipoTc}`;
+    $("#est-t-dolar").textContent = dl.ultimo ? `$ ${num2(dl.ultimo.v)}` : "–";
+    $("#est-t-dolar-meta").textContent = dl.variacion != null
+      ? `${dl.variacion > 0 ? "▲ +" : dl.variacion < 0 ? "▼ −" : ""}${num(Math.abs(dl.variacion), 1)} % desde el ${dl.primero.t.split("-").reverse().join("/")}`
+      : (dl.ultimo ? `del ${dl.ultimo.t.split("-").reverse().join("/")}` : "Todavía no hay cotizaciones del dólar");
 
     $("#est-titulo-linea").textContent = `${d.grano}: mediana del precio en ${nombreMon}, por ${porQue}`;
     linea($("#est-linea"), d.series, d.moneda, d.agrupado);
@@ -202,16 +173,48 @@
         return `<td class="rv-num">${p ? `${precio(p.v, d.moneda)} <small>(${p.n})</small>` : "—"}</td>`;
       }).join("")}</tr>`).join("") + "</tbody>";
 
-    barras($("#est-barras"), d.por_mes);
+    pintarLocalidades(d, nombreMon, porQue);
+    pintarDolar(d);
+  }
 
-    const max = Math.max(1, ...d.destinos_disponibles.map((x) => x.n));
-    $("#est-ranking").innerHTML = d.destinos_disponibles.filter((x) => x.n).slice(0, 10).map((x) => `
-      <button type="button" class="est-rank-fila" data-sumar="${esc(x.destino)}" title="Sumar ${esc(x.destino)} al gráfico">
-        <span class="est-rank-nombre">${esc(x.destino)}</span>
-        <span class="est-rank-barra"><span style="width:${(x.n / max * 100).toFixed(1)}%"></span></span>
-        <span class="est-rank-n rv-num">${num(x.n)}</span>
-      </button>`).join("") || '<p class="pt-vacio">Sin precios con destino en el período.</p>';
-    $("#est-ranking-titulo").textContent = `Destinos con más precios en ${nombreMon}`;
+  // ---- Neto (o precio) por localidad ----
+  function pintarLocalidades(d, nombreMon, porQue) {
+    const L = d.localidades;
+    if (!L) return;
+    const met = L.metricas.find((m) => m.clave === L.metrica);
+    $("#est-metrica").innerHTML = L.metricas.map((m) => `<option value="${m.clave}"${m.clave === L.metrica ? " selected" : ""}>${esc(m.nombre)}</option>`).join("");
+    $("#est-loc-titulo").textContent = `${d.grano}: ${met.nombre.toLowerCase().replace(L.origen.toLowerCase(), L.origen)} por localidad, en ${nombreMon}`;
+    $("#est-loc-elegidas").innerHTML = L.elegidas.map((x, i) => `<span class="rv-chip est-chip"><span class="est-punto" style="background:${SERIES[i]}"></span>${esc(x)}${L.elegidas.length > 1 ? `<button type="button" data-quitar="${esc(x)}" aria-label="Quitar ${esc(x)}">×</button>` : ""}</span>`).join("");
+    const libres = L.disponibles.map((x) => x.destino).filter((x) => !L.elegidas.includes(x));
+    $("#est-loc-sumar").innerHTML = `<option value="">${L.elegidas.length >= 3 ? "Máximo 3 a la vez" : "Comparar con…"}</option>` + libres.map((x) => `<option>${esc(x)}</option>`).join("");
+    $("#est-loc-sumar").disabled = L.elegidas.length >= 3 || !libres.length;
+    const vacio = L.metrica !== "precio" && !L.tiene_referencias
+      ? "Faltan los km y el tarifario: se cargan subiendo la planilla en Configuración → Mercado diario."
+      : "No hay precios de esas localidades en el período.";
+    linea($("#est-loc"), L.series, d.moneda, d.agrupado, { tip: $("#est-loc-tip"), vacio, nombre: met.nombre,
+      contar: (n) => `${n} ${n === 1 ? "día" : "días"}` });
+    // Los chips de arriba ya nombran cada color: no hace falta otra leyenda.
+    const cuenta = { neto: `mejor precio del día menos el flete desde ${L.origen} (tarifa «${L.tarifa || "sin cargar"}»)`,
+      precio: "mejor precio del día en la localidad",
+      neto_productor: `mejor precio del día menos el flete desde ${L.origen} y la comisión (${num(L.comision_pct, 2)} %)` }[L.metrica];
+    $("#est-loc-nota").textContent = `Como en Mercado diario: ${cuenta}, solo entrega disponible; los precios en dólares se pasan a pesos con el BNA del día. La línea es la mediana de cada ${porQue}.`;
+    const tiempos = [...new Set(L.series.flatMap((x) => x.puntos.map((p) => p.t)))].sort().reverse();
+    $("#est-loc-tabla").innerHTML = `<thead><tr><th>Período</th>${L.series.map((x) => `<th class="rv-num">${esc(x.destino)}</th>`).join("")}</tr></thead><tbody>` +
+      tiempos.map((t) => `<tr><td>${esc(etiquetaPeriodo(t, d.agrupado))}</td>${L.series.map((x) => {
+        const p = x.puntos.find((q) => q.t === t);
+        return `<td class="rv-num">${p ? precio(p.v, d.moneda) : "—"}</td>`;
+      }).join("")}</tr>`).join("") + "</tbody>";
+  }
+
+  // ---- Dólar ----
+  function pintarDolar(d) {
+    const dl = d.dolar, tipoTc = dl.tipo === "venta" ? "vendedor" : "comprador";
+    $("#est-dolar-titulo").textContent = `Dólar BNA divisa ${tipoTc}, por día`;
+    const pesosTc = (v) => `$ ${num2(v)}`;
+    linea($("#est-dolar"), [{ destino: `Dólar ${tipoTc}`, puntos: dl.puntos }], "ARS", "dia", {
+      tip: $("#est-dolar-tip"), fmt: pesosTc, fmtEje: (v) => `$ ${num(v)}`, saltoDias: 6, contar: null, sinRotulo: true,
+      nombre: "Dólar BNA divisa", vacio: "Todavía no hay cotizaciones del dólar en el período." });
+    $("#est-dolar-nota").textContent = `El que usa Mercado diario para pasar los precios en dólares a pesos (se cambia en Configuración). ${dl.puntos.length} ${dl.puntos.length === 1 ? "día" : "días"} con cotización en el período.`;
   }
 
   let turno = 0;  // una respuesta vieja no pisa a una más nueva
@@ -220,17 +223,30 @@
     const p = new URLSearchParams({ moneda: $("#est-moneda").value || "USD", periodo: $("#est-periodo").value || "1a" });
     if ($("#est-grano").value) p.set("grano", $("#est-grano").value);
     if (elegidos) p.set("destinos", elegidos.join("|"));
+    if ($("#est-metrica").value) p.set("metrica", $("#est-metrica").value);
+    if (locs) p.set("localidades", locs.join("|"));
     $("#est-cuerpo").classList.add("est-cargando");
     let r;
     try { r = await api("/api/estadisticas?" + p); } catch (e) { return fallo(e); } finally { if (mio === turno) $("#est-cuerpo").classList.remove("est-cargando"); }
     if (mio !== turno) return;
     datos = r;
     elegidos = datos.destinos;
+    locs = datos.localidades ? datos.localidades.elegidas : null;
     pintar();
   }
   const sumar = (x) => { if (x && elegidos.length < 3 && !elegidos.includes(x)) { elegidos = [...elegidos, x]; cargar(); } };
 
-  $("#est-grano").onchange = () => { elegidos = null; cargar(); };
+  $("#est-grano").onchange = () => { elegidos = null; locs = null; cargar(); };
+  $("#est-metrica").onchange = cargar;
+  $("#est-loc-sumar").onchange = (e) => { const x = e.target.value; if (x && locs.length < 3 && !locs.includes(x)) { locs = [...locs, x]; cargar(); } };
+  $("#est-loc-elegidas").onclick = (e) => {
+    const b = e.target.closest("[data-quitar]");
+    if (b) { locs = locs.filter((x) => x !== b.dataset.quitar); cargar(); }
+  };
+  $("#est-loc-ver-tabla").onclick = () => {
+    const oculta = $("#est-loc-tabla-caja").classList.toggle("oculto");
+    $("#est-loc-ver-tabla").textContent = oculta ? "Ver como tabla" : "Ocultar tabla";
+  };
   $("#est-moneda").onchange = cargar;
   $("#est-periodo").onchange = cargar;
   $("#est-sumar").onchange = (e) => sumar(e.target.value);
@@ -238,7 +254,6 @@
     const b = e.target.closest("[data-quitar]");
     if (b) { elegidos = elegidos.filter((x) => x !== b.dataset.quitar); cargar(); }
   };
-  $("#est-ranking").onclick = (e) => { const b = e.target.closest("[data-sumar]"); if (b) sumar(b.dataset.sumar); };
   $("#est-ver-tabla").onclick = () => {
     const oculta = $("#est-tabla-caja").classList.toggle("oculto");
     $("#est-ver-tabla").textContent = oculta ? "Ver como tabla" : "Ocultar tabla";

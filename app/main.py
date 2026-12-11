@@ -300,10 +300,13 @@ def ver_mercado_diario(grano: str | None = None, fecha: date | None = None, solo
 
 @app.get("/api/estadisticas", dependencies=[usuario_requerido])
 def ver_estadisticas(grano: str | None = None, moneda: str = "USD", periodo: str = "1a",
-                     destinos: str | None = None, s: Session = Depends(get_session)):
-    """Evolución por destino (mediana) y actividad. `destinos` separados por «|»."""
+                     destinos: str | None = None, metrica: str = "neto", localidades: str | None = None,
+                     s: Session = Depends(get_session)):
+    """Evolución por destino (mediana), neto por localidad y dólar.
+    `destinos` y `localidades` separados por «|»; `metrica`: neto | precio | neto_productor."""
     lista = [d.strip() for d in destinos.split("|")] if destinos else None
-    return estadisticas.calcular(s, grano, moneda, periodo, lista)
+    locs = [d.strip() for d in localidades.split("|")] if localidades else None
+    return estadisticas.calcular(s, grano, moneda, periodo, lista, metrica=metrica, locs=locs)
 
 
 @app.get("/api/opciones", dependencies=[usuario_requerido])

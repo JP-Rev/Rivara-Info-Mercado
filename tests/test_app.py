@@ -493,3 +493,19 @@ def test_fuente_desactivada_no_aparece_en_el_filtro_de_corredores():
     assert "Corredor Baja" not in cliente.get("/api/opciones").json()["corredores"]
     cliente.patch(f"/api/fuentes/{f['id']}", json={"activo": True})
     assert "Corredor Baja" in cliente.get("/api/opciones").json()["corredores"]
+
+
+def test_estadisticas_localidades_y_dolar():
+    r = cliente.get("/api/estadisticas?grano=Soja&moneda=ARS&periodo=todo&metrica=precio").json()
+    L = r["localidades"]
+    assert L["metrica"] == "precio" and [m["clave"] for m in L["metricas"]] == ["neto", "precio", "neto_productor"]
+    assert L["elegidas"] and len(L["series"]) == len(L["elegidas"]) <= 3
+    assert all(p["v"] > 0 for x in L["series"] for p in x["puntos"])
+    assert set(r["dolar"]) >= {"tipo", "puntos", "ultimo", "variacion"}
+    # Elegir una localidad que existe; una inventada se ignora
+    una = L["disponibles"][0]["destino"]
+    r = cliente.get(f"/api/estadisticas?grano=Soja&moneda=ARS&periodo=todo&metrica=precio&localidades={una}|Inventada").json()
+    assert r["localidades"]["elegidas"] == [una]
+    # Sin km ni tarifario, el neto no tiene datos (y no falla)
+    r = cliente.get("/api/estadisticas?grano=Soja&moneda=ARS&periodo=todo").json()
+    assert r["localidades"]["metrica"] == "neto"

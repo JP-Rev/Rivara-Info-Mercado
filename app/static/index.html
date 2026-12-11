@@ -181,7 +181,7 @@
           <div class="est-tiles">
             <div class="rv-card est-tile"><small>Último precio (mediana)</small><strong class="rv-num" id="est-t-ultimo">–</strong><span class="rv-meta" id="est-t-ultimo-meta"></span></div>
             <div class="rv-card est-tile"><small>Variación</small><strong class="rv-num" id="est-t-var">–</strong><span class="rv-meta rv-num" id="est-t-var-meta"></span></div>
-            <div class="rv-card est-tile"><small>Precios recibidos</small><strong class="rv-num" id="est-t-n">–</strong><span class="rv-meta" id="est-t-n-meta"></span></div>
+            <div class="rv-card est-tile"><small id="est-t-dolar-tit">Dólar BNA</small><strong class="rv-num" id="est-t-dolar">–</strong><span class="rv-meta rv-num" id="est-t-dolar-meta"></span></div>
           </div>
           <div class="rv-card est-card est-envoltura">
             <div class="est-card-cab">
@@ -194,16 +194,26 @@
             <div class="est-tabla-caja oculto" id="est-tabla-caja"><table class="rv-tabla est-tabla" id="est-tabla"></table></div>
             <div class="est-tip oculto" id="est-tip" role="tooltip"></div>
           </div>
-          <div class="est-dos">
-            <div class="rv-card est-card est-envoltura">
-              <h3>Precios recibidos por mes</h3>
-              <div class="est-grafico" id="est-barras"></div>
+          <div class="rv-card est-card est-envoltura">
+            <div class="est-card-cab">
+              <h3 id="est-loc-titulo">Neto por localidad</h3>
+              <button type="button" class="rv-btn rv-btn--fantasma" id="est-loc-ver-tabla">Ver como tabla</button>
             </div>
-            <div class="rv-card est-card">
-              <h3 id="est-ranking-titulo">Destinos con más precios</h3>
-              <p class="rv-meta">Tocá un destino para sumarlo al gráfico.</p>
-              <div class="est-ranking" id="est-ranking"></div>
+            <div class="est-loc-filtros">
+              <div class="rv-campo"><label for="est-metrica">Mostrar</label><select class="rv-select" id="est-metrica"></select></div>
+              <div class="rv-campo"><label for="est-loc-sumar">Localidades</label><select class="rv-select" id="est-loc-sumar"></select></div>
+              <div class="est-elegidos" id="est-loc-elegidas"></div>
             </div>
+            <div class="est-grafico" id="est-loc"></div>
+            <p class="rv-meta" id="est-loc-nota"></p>
+            <div class="est-tabla-caja oculto" id="est-loc-tabla-caja"><table class="rv-tabla est-tabla" id="est-loc-tabla"></table></div>
+            <div class="est-tip oculto" id="est-loc-tip" role="tooltip"></div>
+          </div>
+          <div class="rv-card est-card est-envoltura">
+            <h3 id="est-dolar-titulo">Dólar BNA divisa</h3>
+            <div class="est-grafico" id="est-dolar"></div>
+            <p class="rv-meta" id="est-dolar-nota"></p>
+            <div class="est-tip oculto" id="est-dolar-tip" role="tooltip"></div>
           </div>
         </div>
       </section>
