@@ -319,10 +319,10 @@ def test_conversion_con_dolar_de_su_fecha():
         s.commit()
     url = "/webhook/evolution?token=secreto-test"
     jid = "5491166666666@s.whatsapp.net"
-    cliente.post(url, json=payload("hola", jid=jid, wa_id="BAJA-0"))
+    cliente.post(url, json=payload("hola", jid=jid, wa_id="D0"))
     fuente = next(f for f in cliente.get("/api/fuentes").json() if f["jid"] == jid)
     cliente.patch(f"/api/fuentes/{fuente['id']}", json={"activo": True})
-    cliente.post(url, json=payload("Soja Rosario 330 usd dispo\nTrigo Rosario 285000 dispo", jid=jid, wa_id="BAJA-1"))
+    cliente.post(url, json=payload("Soja Rosario 330 usd dispo\nTrigo Rosario 285000 dispo", jid=jid, wa_id="D1"))
     items = cliente.get("/api/cotizaciones?q=Rosario&corredor=").json()["items"]
     soja = next(c for c in items if c["grano"] == "Soja" and c["precio"] == 330)
     trigo = next(c for c in items if c["grano"] == "Trigo" and c["precio"] == 285000)
@@ -483,10 +483,10 @@ def test_comunidad_existente_sin_nombre_lo_completa_al_escribir(monkeypatch):
 def test_fuente_desactivada_no_aparece_en_el_filtro_de_corredores():
     jid = "5492346000111@s.whatsapp.net"
     url = "/webhook/evolution?token=secreto-test"
-    cliente.post(url, json=payload("hola", jid=jid, wa_id="BAJA-0"))
+    cliente.post(url, json=payload("hola", jid=jid, wa_id="FBAJA-0"))
     f = next(f for f in cliente.get("/api/fuentes").json() if f["jid"] == jid)
     cliente.patch(f"/api/fuentes/{f['id']}", json={"activo": True, "corredor": "Corredor Baja"})
-    r = cliente.post(url, json=payload("Maiz Timbues 190 usd dispo", jid=jid, wa_id="BAJA-1")).json()
+    r = cliente.post(url, json=payload("Maiz Timbues 190 usd dispo", jid=jid, wa_id="FBAJA-1")).json()
     assert r["procesados"][0]["estado"] == "ok", r
     assert "Corredor Baja" in cliente.get("/api/opciones").json()["corredores"]
     cliente.patch(f"/api/fuentes/{f['id']}", json={"activo": False})
