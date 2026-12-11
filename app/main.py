@@ -282,10 +282,11 @@ def exportar_csv(
 @app.get("/api/mercado-diario", dependencies=[usuario_requerido])
 def ver_mercado_diario(grano: str | None = None, fecha: date | None = None, solo_disponible: bool = True,
                        gluten_desde: int | None = None, gluten_hasta: int | None = None, sin_gluten: bool = True,
-                       s: Session = Depends(get_session)):
-    """gluten_desde / gluten_hasta (solo trigo): rango de gluten; sin_gluten incluye
-    los precios sin gluten indicado (Art. 12, Cámara…)."""
-    return mercado.calcular(s, grano, fecha, solo_disponible, gluten_desde, gluten_hasta, sin_gluten)
+                       condiciones: str | None = None, s: Session = Depends(get_session)):
+    """Solo trigo. gluten_desde / gluten_hasta: rango para los precios con gluten indicado.
+    condiciones: las que se incluyen, separadas por coma (gluten, camara, art12, otras); vacío = todas."""
+    incluir = {c.strip() for c in condiciones.split(",") if c.strip()} if condiciones else None
+    return mercado.calcular(s, grano, fecha, solo_disponible, gluten_desde, gluten_hasta, sin_gluten, incluir)
 
 
 @app.get("/api/estadisticas", dependencies=[usuario_requerido])

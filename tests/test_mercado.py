@@ -121,6 +121,11 @@ def test_filtro_de_gluten_solo_en_trigo():
         assert {24, 26, 28} <= set(mercado.calcular(s, "Trigo", date(2018, 6, 4))["glutenes"])
         assert mercado.calcular(s, "Girasol")["glutenes"] == []
         assert precios(gluten_desde=24, gluten_hasta=26) == {"Navarro": 320000, "Lobos": 310000}
-        assert precios(gluten_hasta=22) == {"Navarro": 300000}  # Art. 12 entra como "sin gluten indicado"
+        assert precios(gluten_hasta=22) == {"Navarro": 300000}  # Art. 12 no tiene gluten: entra por su condición
+        assert {"gluten", "art12"} <= {c["clave"] for c in mercado.calcular(s, "Trigo", date(2018, 6, 4))["condiciones"]}
+        assert precios(incluir={"art12"}) == {"Navarro": 300000}
+        assert precios(incluir={"gluten"}) == {"Navarro": 340000, "Lobos": 310000}
+        assert [mercado.condicion(c) for c in ("G24 Cámara", "Cámara", "Art. 12", "a12", "HB4", None)] == \
+            ["gluten", "camara", "art12", "art12", "otras", "otras"]
         assert precios(gluten_hasta=22, sin_gluten=False) == {}
         assert precios(gluten_desde=26, gluten_hasta=24, sin_gluten=False) == {"Navarro": 320000, "Lobos": 310000}

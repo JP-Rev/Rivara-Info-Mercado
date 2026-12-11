@@ -95,8 +95,12 @@
       sinRef.textContent = `Sin km en la planilla (no se calcula el flete): ${d.sin_referencia.join(", ")}.`;
       sinRef.className = "rv-nota rv-nota--info";
     } else sinRef.classList.add("oculto");
-    const gl = d.gluten && (d.gluten.desde != null || d.gluten.hasta != null)
-      ? `Gluten ${d.gluten.desde ?? "–"} a ${d.gluten.hasta ?? "–"}${d.gluten.sin_dato ? " (más los precios sin gluten indicado)" : ""}. ` : "";
+    let gl = "";
+    if (d.gluten) {
+      const fuera = (d.condiciones || []).filter((c) => !d.gluten.condiciones.includes(c.clave)).map((c) => c.nombre);
+      if (d.gluten.desde != null || d.gluten.hasta != null) gl += `Gluten ${d.gluten.desde ?? "–"} a ${d.gluten.hasta ?? "–"}. `;
+      if (fuera.length) gl += `Sin ${fuera.join(", ")}. `;
+    }
     $("#md-nota").textContent = gl + `Mejor precio del día por destino, en pesos (los de dólares, con el dólar BNA del día). Flete con la tarifa «${a.tarifa || "sin cargar"}» según los km desde ${a.origen}. Neto productor = precio − flete − comisión. Tocá un destino para ver los precios de cada corredor.`;
 
     const i = d.fechas.indexOf(d.fecha);
@@ -116,7 +120,8 @@
       const gd = $("#md-gl-desde").value, gh = $("#md-gl-hasta").value;
       if (gd) p.set("gluten_desde", gd);
       if (gh) p.set("gluten_hasta", gh);
-      p.set("sin_gluten", $("#md-gl-sin").checked);
+      const todas = [...$$("#md-cond input")], marcadas = todas.filter((x) => x.checked).map((x) => x.value);
+      if (marcadas.length < todas.length) p.set("condiciones", marcadas.join(",") || "ninguna");
     }
     let r;
     try { r = await api(`/api/mercado-diario?${p}`); } catch (e) { return fallo(e); }
@@ -134,8 +139,11 @@
     const gd = datos.gluten?.desde, gh = datos.gluten?.hasta;
     $$("#md-gl-hasta option").forEach((o) => { o.disabled = o.value !== "" && gd != null && Number(o.value) < gd; });
     $$("#md-gl-desde option").forEach((o) => { o.disabled = o.value !== "" && gh != null && Number(o.value) > gh; });
-    const gl = datos.gluten;
-    $("#md-gl-sin").disabled = !gl || (gl.desde == null && gl.hasta == null);
+    // Una casilla por condición que existe (con gluten, Cámara, Art. 12, sin dato).
+    const incl = new Set(datos.gluten?.condiciones || []);
+    $("#md-cond").innerHTML = (datos.condiciones || []).map((c) =>
+      `<label class="im-check"><input type="checkbox" value="${esc(c.clave)}"${incl.has(c.clave) ? " checked" : ""}> ${esc(c.nombre)}</label>`).join("")
+      || '<span class="rv-meta">—</span>';
     if (datos.fechas.length) { $("#md-fecha").max = datos.fechas[0]; $("#md-fecha").min = datos.fechas[datos.fechas.length - 1]; }
     pintar();
   }
@@ -144,7 +152,7 @@
   $("#md-fecha").onchange = () => { abiertos = new Set(); cargar($("#md-fecha").value); };
   $("#md-disponible").onchange = () => cargar(datos?.fecha);
   $("#md-gl-desde").onchange = $("#md-gl-hasta").onchange = () => cargar(datos?.fecha);
-  $("#md-gl-sin").onchange = () => cargar(datos?.fecha);
+  $("#md-cond").onchange = () => cargar(datos?.fecha);
   $("#md-ant").onclick = () => { const i = datos.fechas.indexOf(datos.fecha); if (i >= 0 && i < datos.fechas.length - 1) cargar(datos.fechas[i + 1]); };
   $("#md-sig").onclick = () => { const i = datos.fechas.indexOf(datos.fecha); if (i > 0) cargar(datos.fechas[i - 1]); };
   $("#md-tabla").onclick = (e) => {

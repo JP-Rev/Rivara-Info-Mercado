@@ -268,14 +268,33 @@ def gluten(calidad: str | None) -> int | None:
     return int(m.group(1)) if m and 15 <= int(m.group(1)) <= 45 else None
 
 
+CONDICIONES = {"gluten": "Con gluten", "camara": "Cámara", "art12": "Art. 12", "otras": "Sin dato"}
+_RE_CAMARA = re.compile(r"c[aá]mara|\bcam\b", re.IGNORECASE)
+_RE_ART12 = re.compile(r"\bart(?:[ií]culo)?\.?\s*12\b|\ba12\b", re.IGNORECASE)
+
+
+def condicion(calidad: str | None) -> str:
+    """Condición de calidad del trigo: gluten indicado, Cámara, Art. 12 u otras/sin dato."""
+    if gluten(calidad) is not None:
+        return "gluten"
+    if _RE_CAMARA.search(calidad or ""):
+        return "camara"
+    if _RE_ART12.search(calidad or ""):
+        return "art12"
+    return "otras"
+
+
 def _pasa_gluten(calidad: str | None, filtro: tuple | None) -> bool:
-    """filtro = (desde, hasta, incluir_sin_dato). Sin desde ni hasta, pasa todo."""
-    if not filtro or (filtro[0] is None and filtro[1] is None):
+    """filtro = (desde, hasta, condiciones incluidas). El rango solo mira las de gluten indicado."""
+    if not filtro:
         return True
-    desde, hasta, incluir_sin = filtro
+    desde, hasta, incluir = filtro
+    cond = condicion(calidad)
+    if cond not in incluir:
+        return False
+    if cond != "gluten":
+        return True
     g = gluten(calidad)
-    if g is None:
-        return incluir_sin
     return (desde is None or g >= desde) and (hasta is None or g <= hasta)
 
 
@@ -359,19 +378,29 @@ def fechas_con_datos(s: Session, grano: str, limite: int = 90) -> list[date]:
     return [date.fromisoformat(x) for x in res if x]
 
 
-def glutenes(s: Session, grano: str, desde: date) -> list[int]:
-    """Valores de gluten que aparecen en las cotizaciones del grano desde esa fecha."""
-    calidades = s.execute(
+def _calidades(s: Session, grano: str, desde: date) -> list[str | None]:
+    return list(s.execute(
         select(Cotizacion.calidad).join(Mensaje)
         .where(Mensaje.eliminado.is_(False), Cotizacion.grano == grano, Cotizacion.modalidad == "precio",
-               Cotizacion.calidad.is_not(None), Cotizacion.fecha >= datetime.combine(desde, datetime.min.time()))
+               Cotizacion.fecha >= datetime.combine(desde, datetime.min.time()))
         .group_by(Cotizacion.calidad)
-    ).scalars()
-    return sorted({g for g in map(gluten, calidades) if g is not None})
+    ).scalars())
+
+
+def glutenes(s: Session, grano: str, desde: date) -> list[int]:
+    """Valores de gluten que aparecen en las cotizaciones del grano desde esa fecha."""
+    return sorted({g for g in map(gluten, _calidades(s, grano, desde)) if g is not None})
+
+
+def condiciones(s: Session, grano: str, desde: date) -> list[str]:
+    """Condiciones (gluten, Cámara, Art. 12, sin dato) que aparecen desde esa fecha, en orden fijo."""
+    hay = set(map(condicion, _calidades(s, grano, desde)))
+    return [c for c in CONDICIONES if c in hay]
 
 
 def calcular(s: Session, grano: str | None = None, fecha: date | None = None, solo_disponible: bool = True,
-             gluten_desde: int | None = None, gluten_hasta: int | None = None, sin_gluten: bool = True) -> dict:
+             gluten_desde: int | None = None, gluten_hasta: int | None = None, sin_gluten: bool = True,
+             incluir: set[str] | None = None) -> dict:
     aj = ajustes(s)
     granos = [g for g, in s.execute(
         select(Cotizacion.grano).join(Mensaje)
@@ -382,9 +411,13 @@ def calcular(s: Session, grano: str | None = None, fecha: date | None = None, so
     if gluten_desde is not None and gluten_hasta is not None and gluten_desde > gluten_hasta:
         gluten_desde, gluten_hasta = gluten_hasta, gluten_desde
     # El gluten solo aplica al trigo.
-    filtro = (gluten_desde, gluten_hasta, sin_gluten) if grano == "Trigo" else None
+    incluir = set(CONDICIONES) if not incluir else incluir & set(CONDICIONES)
+    if not sin_gluten:
+        incluir = {"gluten"}
+    filtro = (gluten_desde, gluten_hasta, incluir) if grano == "Trigo" else None
     base = {"grano": grano, "granos": granos, "ajustes": aj, "solo_disponible": solo_disponible,
-            "gluten": {"desde": gluten_desde, "hasta": gluten_hasta, "sin_dato": sin_gluten} if filtro else None,
+            "gluten": {"desde": gluten_desde, "hasta": gluten_hasta,
+                       "condiciones": [c for c in CONDICIONES if c in incluir]} if filtro else None,
             "fecha": None, "fecha_anterior": None, "fechas": [], "tc": None, "grupos": [], "sin_referencia": []}
     if not grano:
         return base
@@ -469,5 +502,7 @@ def calcular(s: Session, grano: str | None = None, fecha: date | None = None, so
         "tarifa": aj["tarifa"],
         # Para los desplegables de gluten: lo que existe en el período de la pantalla.
         "glutenes": glutenes(s, grano, fechas[-1]) if grano == "Trigo" else [],
+        "condiciones": [{"clave": c, "nombre": CONDICIONES[c]} for c in condiciones(s, grano, fechas[-1])]
+        if grano == "Trigo" else [],
     })
     return base
