@@ -35,9 +35,10 @@
         <span data-icono="tendencia" data-tamano="21"></span><span class="pt-nav-label">Estadísticas</span>
       </button>
       <button type="button" class="rv-nav-item" data-vista="informativos">
-        <span data-icono="documento" data-tamano="21"></span><span class="pt-nav-label">Mensajes sin precios</span>
+        <span data-icono="documento" data-tamano="21"></span><span class="pt-nav-label">Info del Mercado</span>
         <span class="im-insignia oculto" id="conteo-alertas" aria-label="sin revisar"></span>
       </button>
+      <div class="im-nav-sep solo-admin oculto" role="separator"><span>Administración</span></div>
       <button type="button" class="rv-nav-item solo-admin oculto" data-vista="fuentes">
         <span data-icono="personas" data-tamano="21"></span><span class="pt-nav-label">Fuentes</span>
         <span class="rv-nav-conteo" id="conteo-fuentes"></span>
@@ -209,7 +210,7 @@
 
       <section class="pt-columna oculto" data-seccion="informativos">
         <div class="pt-titulo">
-          <h2>Mensajes sin precios</h2>
+          <h2>Info del Mercado</h2>
           <div class="pt-titulo-acciones">
             <button type="button" class="rv-btn rv-btn--fantasma" id="bi-hoy">Hoy</button>
             <button type="button" class="rv-btn rv-btn--fantasma" id="bi-limpiar">Limpiar filtros</button>
@@ -879,7 +880,7 @@ async function borrarCotizacion(c) {
   refrescar();
 }
 async function borrarMensaje(id) {
-  if (!confirm("¿Eliminar el mensaje completo y todas sus cotizaciones?\n\nQueda en «Mensajes sin precios › Ver eliminados» y se puede restaurar.")) return;
+  if (!confirm("¿Eliminar el mensaje completo y todas sus cotizaciones?\n\nQueda en «Info del Mercado › Ver eliminados» y se puede restaurar.")) return;
   let r;
   try { r = await api(`/api/mensajes/${id}`, { method: "DELETE" }); } catch (e) { return fallo(e); }
   avisar(r.cotizaciones_borradas ? `Mensaje eliminado junto con ${r.cotizaciones_borradas} cotizaciones.` : "Mensaje eliminado.");
