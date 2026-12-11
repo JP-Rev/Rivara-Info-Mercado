@@ -214,12 +214,17 @@
     $("#est-ranking-titulo").textContent = `Destinos con más precios en ${nombreMon}`;
   }
 
+  let turno = 0;  // una respuesta vieja no pisa a una más nueva
   async function cargar() {
+    const mio = ++turno;
     const p = new URLSearchParams({ moneda: $("#est-moneda").value || "USD", periodo: $("#est-periodo").value || "1a" });
     if ($("#est-grano").value) p.set("grano", $("#est-grano").value);
     if (elegidos) p.set("destinos", elegidos.join("|"));
     $("#est-cuerpo").classList.add("est-cargando");
-    try { datos = await api("/api/estadisticas?" + p); } catch (e) { return fallo(e); } finally { $("#est-cuerpo").classList.remove("est-cargando"); }
+    let r;
+    try { r = await api("/api/estadisticas?" + p); } catch (e) { return fallo(e); } finally { if (mio === turno) $("#est-cuerpo").classList.remove("est-cargando"); }
+    if (mio !== turno) return;
+    datos = r;
     elegidos = datos.destinos;
     pintar();
   }

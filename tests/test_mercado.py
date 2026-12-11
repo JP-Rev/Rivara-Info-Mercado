@@ -118,6 +118,8 @@ def test_filtro_de_gluten_solo_en_trigo():
             return {f["destino"]: f["precio"] for g in d["grupos"] for f in g["filas"] if f["precio"]}
 
         assert precios() == {"Navarro": 340000, "Lobos": 310000}
+        assert {24, 26, 28} <= set(mercado.calcular(s, "Trigo", date(2018, 6, 4))["glutenes"])
+        assert mercado.calcular(s, "Girasol")["glutenes"] == []
         assert precios(gluten_desde=24, gluten_hasta=26) == {"Navarro": 320000, "Lobos": 310000}
         assert precios(gluten_hasta=22) == {"Navarro": 300000}  # Art. 12 entra como "sin gluten indicado"
         assert precios(gluten_hasta=22, sin_gluten=False) == {}

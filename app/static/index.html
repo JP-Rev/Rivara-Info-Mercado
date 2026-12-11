@@ -113,7 +113,6 @@
           <div class="rv-campo"><label for="f-desde">Desde</label><input class="rv-input" type="date" id="f-desde"></div>
           <div class="rv-campo"><label for="f-hasta">Hasta</label><input class="rv-input" type="date" id="f-hasta"></div>
           <label class="im-check"><input type="checkbox" id="f-ultimas"> Solo la última de cada combinación</label>
-          <div class="im-acciones"><button type="submit" class="rv-btn rv-btn--primario">Buscar</button></div>
         </form>
 
         <div class="rv-card im-tabla">
@@ -146,8 +145,8 @@
         <div class="rv-card im-filtros md-filtros">
           <div class="rv-campo"><label for="md-grano">Grano</label><select class="rv-select" id="md-grano"></select></div>
           <div class="rv-campo"><label for="md-fecha">Fecha</label><input class="rv-input" type="date" id="md-fecha"></div>
-          <div class="rv-campo md-gluten oculto"><label for="md-gl-desde">Gluten desde</label><input class="rv-input rv-num" type="number" id="md-gl-desde" min="15" max="45" step="1" inputmode="numeric" placeholder="Todos"></div>
-          <div class="rv-campo md-gluten oculto"><label for="md-gl-hasta">Gluten hasta</label><input class="rv-input rv-num" type="number" id="md-gl-hasta" min="15" max="45" step="1" inputmode="numeric" placeholder="Todos"></div>
+          <div class="rv-campo md-gluten oculto"><label for="md-gl-desde">Gluten desde</label><select class="rv-select rv-num" id="md-gl-desde"><option value="">Todos</option></select></div>
+          <div class="rv-campo md-gluten oculto"><label for="md-gl-hasta">Gluten hasta</label><select class="rv-select rv-num" id="md-gl-hasta"><option value="">Todos</option></select></div>
           <div class="md-checks">
             <label class="im-check"><input type="checkbox" id="md-disponible" checked title="Sin entregas a meses próximos"> Solo disponible</label>
             <label class="im-check md-gluten oculto" title="Precios sin gluten indicado: Art. 12, Cámara, sin dato"><input type="checkbox" id="md-gl-sin" checked> Incluir sin gluten indicado</label>
@@ -225,7 +224,6 @@
           <div class="rv-campo"><label for="i-q">Texto</label><input class="rv-input" id="i-q" placeholder="Contiene…"></div>
           <label class="im-check"><input type="checkbox" id="i-pend"> Solo sin revisar</label>
           <label class="im-check solo-admin oculto"><input type="checkbox" id="i-elim"> Ver eliminados</label>
-          <div class="im-acciones"><button type="submit" class="rv-btn rv-btn--primario">Buscar</button></div>
         </form>
         <div class="im-lista" id="l-informativos"></div>
         <div class="im-pie">
@@ -453,6 +451,25 @@ async function api(url, opts = {}) {
   return r.json();
 }
 
+// Filtros que se aplican solos: selects, fechas y casillas al cambiar; lo que
+// se escribe, 400 ms después de la última tecla (no una consulta por tecla).
+function autoFiltrar(raiz, aplicar, espera = 400) {
+  let t;
+  const diferido = () => { clearTimeout(t); t = setTimeout(aplicar, espera); };
+  raiz.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el.matches("input[type=text], input:not([type]), input[type=search], input[type=number]")) diferido();
+  });
+  raiz.addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.matches("input[type=text], input:not([type]), input[type=search], input[type=number]")) return;
+    clearTimeout(t);
+    el.type === "date" ? diferido() : aplicar();  // la fecha cambia campo por campo al tipearla
+  });
+}
+// Para no pintar una respuesta vieja que llega después de una más nueva.
+let turnoCot = 0, turnoInf = 0;
+
 let avisoTimer;
 function avisar(texto, tipo = "ok") {
   const a = $("#aviso");
@@ -550,8 +567,10 @@ function precioHtml(c) {
 async function cargarCotizaciones() {
   const p = params(); p.set("limit", PAGINA); p.set("offset", offset);
   const tb = $("#t-cot");
+  const turno = ++turnoCot;
   let d;
   try { d = await api("/api/cotizaciones?" + p); } catch (e) { return fallo(e); }
+  if (turno !== turnoCot) return;
   tb.innerHTML = "";
   if (!d.items.length) {
     tb.innerHTML = `<tr><td colspan="9" class="pt-vacio">${totalCot
@@ -606,6 +625,12 @@ async function cargarCotizaciones() {
 
 const buscar = () => { offset = 0; cargarCotizaciones(); };
 $("#filtros").onsubmit = (e) => { e.preventDefault(); buscar(); };
+autoFiltrar($("#filtros"), buscar);
+// El buscador de arriba filtra solo mientras se ven las cotizaciones; desde
+// otra pantalla, Enter lleva a las cotizaciones con la búsqueda.
+autoFiltrar($("#buscador").closest("label"), () => {
+  if (!$('[data-seccion="cotizaciones"]').classList.contains("oculto")) buscar();
+});
 $("#buscador").addEventListener("keydown", (e) => { if (e.key === "Enter") { mostrar("cotizaciones"); buscar(); } });
 $("#b-limpiar").onclick = () => { $("#filtros").reset(); $("#buscador").value = ""; buscar(); };
 $("#b-hoy").onclick = () => { $("#f-desde").value = $("#f-hasta").value = hoyLocal(); buscar(); };
@@ -647,8 +672,11 @@ function tarjetaMensaje(m) {
 async function cargarInformativos(reset = true) {
   if (reset) { offsetInf = 0; $("#l-informativos").innerHTML = ""; mensajesInf.clear(); }
   const p = paramsInf(); p.set("limit", 50); p.set("offset", offsetInf);
+  const turno = ++turnoInf;
   let d;
   try { d = await api("/api/mensajes?" + p); } catch (e) { return fallo(e); }
+  if (turno !== turnoInf) return;
+  if (reset) { $("#l-informativos").innerHTML = ""; mensajesInf.clear(); }
   if (!d.items.length && !offsetInf) {
     const soloHoy = $("#i-desde").value === hoyLocal() && $("#i-hasta").value === hoyLocal();
     $("#l-informativos").innerHTML = `<p class="rv-card pt-vacio">${$("#i-elim").checked ? "No hay mensajes eliminados con estos filtros." : soloHoy
@@ -663,6 +691,7 @@ async function cargarInformativos(reset = true) {
 }
 $("#b-inf-mas").onclick = () => cargarInformativos(false);
 $("#filtros-inf").onsubmit = (e) => { e.preventDefault(); cargarInformativos(); };
+autoFiltrar($("#filtros-inf"), () => cargarInformativos());
 $("#i-q").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); cargarInformativos(); } });
 $("#bi-hoy").onclick = () => { $("#i-desde").value = $("#i-hasta").value = hoyLocal(); cargarInformativos(); };
 $("#bi-limpiar").onclick = () => { $("#filtros-inf").reset(); cargarInformativos(); };
@@ -674,7 +703,6 @@ $("#l-informativos").addEventListener("click", (e) => {
   else if (b.dataset.acc === "borrar") borrarMensaje(m.id);
   else if (b.dataset.acc === "restaurar") restaurar(m.id);
 });
-$("#i-elim").onchange = () => cargarInformativos();
 $("#bi-descartar-todas").onclick = async () => {
   if (!confirm("Se marcan como revisados todos los mensajes sin precios pendientes (para todos los usuarios). ¿Continuar?")) return;
   try { const r = await api("/api/alertas/descartar-todas", { method: "POST" }); avisar(`${num(r.descartadas)} mensajes marcados como revisados.`); }

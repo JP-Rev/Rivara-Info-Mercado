@@ -46,7 +46,7 @@
       <td class="rv-num md-num md-hoy">${pesos(f.precio)}</td>
       <td class="rv-num md-num">${difHtml(f.diferencia)}</td>
       <td class="rv-num md-num">${f.km ?? "–"}</td>
-      <td class="rv-num md-num">${pesos(f.flete)}</td>
+      <td class="rv-num md-num md-flete">${pesos(f.flete)}</td>
       <td class="rv-num md-num">${pesos(f.neto)}</td>
       <td class="rv-num md-num">${pesos(f.comision)}</td>
       <td class="rv-num md-num md-neto">${pesos(f.neto_productor)}</td>
@@ -68,7 +68,7 @@
       "Km", `Flete ${origen}`, `Neto ${origen}`, `Comisión ${num(a.comision_pct, 2)}%`, "Neto productor",
       "USD dest.", `USD ${origen}`, "Vs. mejor",
     ];
-    const cab = `<thead><tr>${columnas.map((c, i) => `<th${i ? ' class="md-num"' : ""}>${c}</th>`).join("")}</tr></thead>`;
+    const cab = `<thead><tr>${columnas.map((c, i) => `<th${i ? ` class="md-num${i === 5 ? " md-flete" : ""}"` : ""}>${c}</th>`).join("")}</tr></thead>`;
     const cuerpo = d.grupos.map((g) => `<tbody>
       <tr class="md-grupo"><th colspan="${columnas.length}">${esc(g.titulo)} <small>${g.filas.length}</small></th></tr>
       ${g.filas.map((f) => filaHtml(f, columnas.length)).join("")}
@@ -104,7 +104,9 @@
     $("#md-sig").disabled = i <= 0;
   }
 
+  let turno = 0;  // una respuesta vieja no pisa a una más nueva
   async function cargar(fecha) {
+    const mio = ++turno;
     const p = new URLSearchParams();
     const g = $("#md-grano").value;
     if (g) p.set("grano", g);
@@ -116,10 +118,22 @@
       if (gh) p.set("gluten_hasta", gh);
       p.set("sin_gluten", $("#md-gl-sin").checked);
     }
-    try { datos = await api(`/api/mercado-diario?${p}`); } catch (e) { return fallo(e); }
+    let r;
+    try { r = await api(`/api/mercado-diario?${p}`); } catch (e) { return fallo(e); }
+    if (mio !== turno) return;
+    datos = r;
     $("#md-grano").innerHTML = datos.granos.map((x) => `<option${x === datos.grano ? " selected" : ""}>${esc(x)}</option>`).join("");
     $("#md-fecha").value = datos.fecha || "";
     $$(".md-gluten").forEach((el) => el.classList.toggle("oculto", datos.grano !== "Trigo"));
+    // Desplegables con los valores de gluten que existen; se conserva lo elegido.
+    for (const [id, valor] of [["#md-gl-desde", datos.gluten?.desde], ["#md-gl-hasta", datos.gluten?.hasta]]) {
+      const vals = [...new Set([...(datos.glutenes || []), ...(valor != null ? [valor] : [])])].sort((a, b) => a - b);
+      $(id).innerHTML = '<option value="">Todos</option>'
+        + vals.map((v) => `<option value="${v}"${v === valor ? " selected" : ""}>${v}</option>`).join("");
+    }
+    const gd = datos.gluten?.desde, gh = datos.gluten?.hasta;
+    $$("#md-gl-hasta option").forEach((o) => { o.disabled = o.value !== "" && gd != null && Number(o.value) < gd; });
+    $$("#md-gl-desde option").forEach((o) => { o.disabled = o.value !== "" && gh != null && Number(o.value) > gh; });
     const gl = datos.gluten;
     $("#md-gl-sin").disabled = !gl || (gl.desde == null && gl.hasta == null);
     if (datos.fechas.length) { $("#md-fecha").max = datos.fechas[0]; $("#md-fecha").min = datos.fechas[datos.fechas.length - 1]; }
@@ -129,7 +143,8 @@
   $("#md-grano").onchange = () => { abiertos = new Set(); cargar(); };
   $("#md-fecha").onchange = () => { abiertos = new Set(); cargar($("#md-fecha").value); };
   $("#md-disponible").onchange = () => cargar(datos?.fecha);
-  ["#md-gl-desde", "#md-gl-hasta", "#md-gl-sin"].forEach((id) => { $(id).onchange = () => cargar(datos?.fecha); });
+  $("#md-gl-desde").onchange = $("#md-gl-hasta").onchange = () => cargar(datos?.fecha);
+  $("#md-gl-sin").onchange = () => cargar(datos?.fecha);
   $("#md-ant").onclick = () => { const i = datos.fechas.indexOf(datos.fecha); if (i >= 0 && i < datos.fechas.length - 1) cargar(datos.fechas[i + 1]); };
   $("#md-sig").onclick = () => { const i = datos.fechas.indexOf(datos.fecha); if (i > 0) cargar(datos.fechas[i - 1]); };
   $("#md-tabla").onclick = (e) => {

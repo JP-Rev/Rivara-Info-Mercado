@@ -359,6 +359,17 @@ def fechas_con_datos(s: Session, grano: str, limite: int = 90) -> list[date]:
     return [date.fromisoformat(x) for x in res if x]
 
 
+def glutenes(s: Session, grano: str, desde: date) -> list[int]:
+    """Valores de gluten que aparecen en las cotizaciones del grano desde esa fecha."""
+    calidades = s.execute(
+        select(Cotizacion.calidad).join(Mensaje)
+        .where(Mensaje.eliminado.is_(False), Cotizacion.grano == grano, Cotizacion.modalidad == "precio",
+               Cotizacion.calidad.is_not(None), Cotizacion.fecha >= datetime.combine(desde, datetime.min.time()))
+        .group_by(Cotizacion.calidad)
+    ).scalars()
+    return sorted({g for g in map(gluten, calidades) if g is not None})
+
+
 def calcular(s: Session, grano: str | None = None, fecha: date | None = None, solo_disponible: bool = True,
              gluten_desde: int | None = None, gluten_hasta: int | None = None, sin_gluten: bool = True) -> dict:
     aj = ajustes(s)
@@ -456,5 +467,7 @@ def calcular(s: Session, grano: str | None = None, fecha: date | None = None, so
         "grupos": grupos, "mejor_neto": mejor_neto,
         "sin_referencia": sorted({f["destino"] for f in filas if f["tipo"] == "sin_referencia"}),
         "tarifa": aj["tarifa"],
+        # Para los desplegables de gluten: lo que existe en el período de la pantalla.
+        "glutenes": glutenes(s, grano, fechas[-1]) if grano == "Trigo" else [],
     })
     return base
