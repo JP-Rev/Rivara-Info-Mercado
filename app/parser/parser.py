@@ -36,7 +36,7 @@ from .diccionarios import (
     UNIDADES_NO_PRECIO,
 )
 
-VERSION_PARSER = 6
+VERSION_PARSER = 7
 
 USD_MIN, USD_MAX = 60, 3000  # USD/tn razonables (descarta primas "+8 usd" y variaciones)
 ARS_MIN, ARS_MAX = 10_000, 20_000_000
@@ -685,8 +685,11 @@ _RE_CALIDAD_PRIMA = re.compile(
     r"|(?:gtn|glt|glut|gluten|gl)\.?\s*\d{2})\s*[:=-]?\s*"
     r"(?P<v>llena|(?P<signo>[+-])\s*(?P<n>\d+(?:[.,]\d+)?)\s*(?P<u>usd|dls|%)?)(?P<resto>\s+\D.*)?$"
 )
-# Gluten pegado al precio: "$310.000,- gl min 24"
+# Gluten pegado al precio: "$310.000,- gl min 24", "$315.000 min 22g", "$325.000 24 gl"
 _RE_GLUTEN_LINEA = re.compile(r"\b(?:gtn|glt|glut|gluten|gl)\.?\s*(min\.?\s*)?(\d{2})\b")
+_RE_GLUTEN_DESPUES = re.compile(r"(?:^|\s)(?<!max )(?<!max\. )(?<!maximo )(min(?:imo)?\.?\s*)?(\d{2})\s?(?:g|gl|gtn|glut|gluten)\b\.?(?!\s*/)")
+# Condición cámara al final del precio: "$300.000 cc"
+_RE_CAMARA_LINEA = re.compile(r"(?:\d{3}|\.\d{3})\s*(?:,-)?\s+(cc|cam|camara)\.?$")
 # "Recibo hasta el 10/01" después de los precios de un destino
 _RE_RECIBO_HASTA = re.compile(r"^(?:recibo|recibimos|recepcion|descarga)\s+hasta\s+(?:el\s+)?(\d{1,2}/\d{1,2}(?:/\d{2,4})?)$")
 
@@ -974,8 +977,15 @@ def parsear_mensaje(texto: str, fecha: datetime | None = None) -> list[dict]:
             if ctx.obs_encabezado and not granos:
                 f.observaciones = "; ".join(x for x in (ctx.obs_encabezado, f.observaciones) if x)
             m_gl = _RE_GLUTEN_LINEA.search(norm)
+            if not m_gl:
+                m_gl = _RE_GLUTEN_DESPUES.search(norm)
+                if m_gl and not 15 <= int(m_gl.group(2)) <= 45:
+                    m_gl = None
             if m_gl and f.grano == "Trigo" and not f.calidad:
                 f.calidad = f"Gluten {m_gl.group(2)}" + (" mín." if m_gl.group(1) else "")
+            m_cc = _RE_CAMARA_LINEA.search(norm)
+            if m_cc and f.grano == "Trigo" and not f.calidad:
+                f.calidad = _calidad_corta(m_cc.group(1), f.grano)
             var = _variante(norm) if granos else ctx.variante
             if var:
                 f.calidad = f"{var} {f.calidad}" if f.calidad else var

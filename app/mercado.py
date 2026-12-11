@@ -269,7 +269,7 @@ def gluten(calidad: str | None) -> int | None:
 
 
 CONDICIONES = {"gluten": "Con gluten", "camara": "Cámara", "art12": "Art. 12", "otras": "Sin dato"}
-_RE_CAMARA = re.compile(r"c[aá]mara|\bcam\b", re.IGNORECASE)
+_RE_CAMARA = re.compile(r"c[aá]mara|\bcam\b|\bcc\b", re.IGNORECASE)
 _RE_ART12 = re.compile(r"\bart(?:[ií]culo)?\.?\s*12\b|\ba12\b", re.IGNORECASE)
 
 

@@ -295,3 +295,23 @@ def test_a_fijar_con_encabezado_y_primas_por_calidad():
 
 def test_lineas_calidad_prima_sin_encabezado_a_fijar_no_generan_filas():
     assert parsear_mensaje("Trigo Navarro\nGl 24: +10 USD", datetime(2026, 12, 10)) == []
+
+
+def test_gluten_despues_del_numero_y_cc_al_final():
+    texto = """Molino Pronexo Chivilcoy Trigo Nuevo:
+
+$300.000 cc
+$315.000 min 22g
+$325.000 min 24g
+$350.000 min 30g
+
+• Min cond. cámara grado 2. máximo 1.5% fusarium. 30g/Pmg. Min 76ph. Pago 25 días de última entrega."""
+    filas = [f for f in parsear_mensaje(texto, datetime(2026, 12, 10, 12, 26)) if f["precio"]]
+    assert [(f["precio"], f["calidad"]) for f in filas] == [
+        (300000, "CC"), (315000, "Gluten 22 mín."), (325000, "Gluten 24 mín."), (350000, "Gluten 30 mín.")]
+    assert {f["destino"] for f in filas} == {"Chivilcoy"}
+    # "max 22 g" es un máximo, no el gluten; "x 3/4 cam" no es la condición del precio
+    f = parsear_mensaje("Trigo navarro 275000 max 22 g x 20 ph 76", datetime(2026, 1, 5))[0]
+    assert f["calidad"] is None
+    f = parsear_mensaje("Trigo chivilcoy 255000 ph 76 vol 0,3 x 3/4 cam", datetime(2026, 1, 5))[0]
+    assert f["calidad"] is None
