@@ -490,3 +490,7 @@ pre.im-original {
 .md-tabla .md-neto-origen { background: #FBF0DC; color: #6B4510; font-weight: 600; }
 .im-tabla .md-tabla thead th.md-neto-origen { background: #F6E3BF; color: #6B4510; }
 .md-checks .im-check { white-space: nowrap; }
+.im-subtitulo { margin-top: 22px; }
+.im-corr-acc { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.im-corr-papelera td { color: var(--rv-texto-3); }
+.im-corr-tabla td { vertical-align: middle; }

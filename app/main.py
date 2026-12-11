@@ -16,7 +16,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import Session, object_session
 
 from . import auth, config, correo, dolar, estadisticas, mercado, monitor
@@ -290,7 +290,8 @@ def opciones(s: Session = Depends(get_session)):
 
     return {
         "granos": distintos(Cotizacion.grano),
-        "corredores": distintos(Mensaje.corredor),
+        "corredores": [v for v in s.scalars(
+            select(Mensaje.corredor).where(Mensaje.eliminado.is_(False)).distinct().order_by(Mensaje.corredor)) if v],
         "destinos": distintos(Cotizacion.destino),
         "granos_catalogo": list(GRANOS),
     }
@@ -648,6 +649,97 @@ def controlar_ahora(s: Session = Depends(get_session)):
     if not config.EVOLUTION_API_KEY:
         raise HTTPException(503, "Falta EVOLUTION_API_KEY en el .env de la app: el control está apagado.")
     return monitor.controlar(s)
+
+
+# --------------------------------------------------------------------------- corredores sin fuente
+# Nombres de corredor que no son de ninguna fuente de WhatsApp: vienen de chats
+# importados (con "Corredor" vacío, cada remitente queda como corredor, p. ej.
+# "+54 9 11 6038-3763"). Se pueden renombrar/unificar o mandar a la papelera.
+
+
+def _corredores_de_fuentes(s: Session) -> set[str]:
+    return {c for c in s.scalars(select(Fuente.corredor)) if c}
+
+
+@app.get("/api/corredores", dependencies=[admin_requerido])
+def listar_corredores_sin_fuente(s: Session = Depends(get_session)):
+    de_fuentes = _corredores_de_fuentes(s)
+    vivos = func.sum(case((Mensaje.eliminado.is_(False), 1), else_=0))
+    filas = s.execute(
+        select(Mensaje.corredor, func.group_concat(Mensaje.origen.distinct()), vivos, func.count(),
+               func.min(Mensaje.fecha), func.max(Mensaje.fecha))
+        .where(Mensaje.corredor.is_not(None)).group_by(Mensaje.corredor).order_by(Mensaje.corredor)
+    ).all()
+    cot = dict(s.execute(
+        select(Cotizacion.corredor, func.count()).join(Mensaje)
+        .where(Mensaje.eliminado.is_(False)).group_by(Cotizacion.corredor)).all())
+    return [
+        {"corredor": c, "origen": origen, "mensajes": vivos_n or 0, "eliminados": total - (vivos_n or 0),
+         "cotizaciones": cot.get(c, 0), "desde": desde.date().isoformat() if desde else None,
+         "hasta": hasta.date().isoformat() if hasta else None}
+        for c, origen, vivos_n, total, desde, hasta in filas if c not in de_fuentes
+    ]
+
+
+class CorredorRenombrar(BaseModel):
+    de: str
+    a: str
+
+
+def _corredor_sin_fuente(s: Session, nombre: str) -> str:
+    nombre = nombre.strip()
+    if nombre in _corredores_de_fuentes(s):
+        raise HTTPException(422, "Ese corredor es de una fuente de WhatsApp: cambialo desde su fila en Fuentes.")
+    if not s.scalar(select(func.count()).select_from(Mensaje).where(Mensaje.corredor == nombre)):
+        raise HTTPException(404, "No hay mensajes con ese corredor.")
+    return nombre
+
+
+@app.post("/api/corredores/renombrar", dependencies=[admin_requerido])
+def renombrar_corredor(datos: CorredorRenombrar, s: Session = Depends(get_session)):
+    """Cambia el nombre en sus mensajes y cotizaciones. Si el nombre nuevo ya existe, quedan unificados."""
+    de = _corredor_sin_fuente(s, datos.de)
+    a = datos.a.strip()[:200]
+    if not a:
+        raise HTTPException(422, "Escribí el nombre nuevo.")
+    ids = select(Mensaje.id).where(Mensaje.corredor == de)
+    cot = s.execute(update(Cotizacion).where(Cotizacion.mensaje_id.in_(ids)).values(corredor=a)).rowcount
+    msj = s.execute(update(Mensaje).where(Mensaje.corredor == de).values(corredor=a)).rowcount
+    s.commit()
+    return {"ok": True, "mensajes": msj, "cotizaciones": cot}
+
+
+class CorredorNombre(BaseModel):
+    corredor: str
+
+
+@app.post("/api/corredores/eliminar", dependencies=[admin_requerido])
+def eliminar_corredor(datos: CorredorNombre, s: Session = Depends(get_session)):
+    """Manda todos sus mensajes a la papelera (se puede deshacer con restaurar)."""
+    nombre = _corredor_sin_fuente(s, datos.corredor)
+    ids = select(Mensaje.id).where(Mensaje.corredor == nombre, Mensaje.eliminado.is_(False))
+    cot = s.execute(Cotizacion.__table__.delete().where(Cotizacion.mensaje_id.in_(ids))).rowcount
+    msj = s.execute(update(Mensaje).where(Mensaje.corredor == nombre, Mensaje.eliminado.is_(False))
+                    .values(eliminado=True, revisado=True)).rowcount
+    s.commit()
+    return {"ok": True, "mensajes": msj, "cotizaciones_borradas": cot}
+
+
+@app.post("/api/corredores/restaurar", dependencies=[admin_requerido])
+def restaurar_corredor(datos: CorredorNombre, s: Session = Depends(get_session)):
+    """Saca sus mensajes de la papelera y vuelve a leer los precios con el parser."""
+    nombre = _corredor_sin_fuente(s, datos.corredor)
+    n = cot = 0
+    for m in s.scalars(select(Mensaje).where(Mensaje.corredor == nombre, Mensaje.eliminado.is_(True))):
+        m.eliminado = False
+        m.editado = False
+        cot += generar_cotizaciones(m)
+        m.revisado = True
+        n += 1
+        if n % 2000 == 0:
+            s.commit()
+    s.commit()
+    return {"ok": True, "mensajes": n, "cotizaciones": cot}
 
 
 class FuenteCambio(BaseModel):

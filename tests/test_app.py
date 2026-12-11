@@ -362,3 +362,34 @@ def test_estadisticas_mediana_y_huecos():
         p, = r["series"][0]["puntos"]
         assert p == {"t": "2026-03-02", "v": 104.5, "n": 4}  # el 3000 queda afuera; mediana de 100,104,105,110
         assert r["resumen"]["ultimo"]["v"] == 104.5 and r["resumen"]["variacion"] is None
+
+
+def test_corredores_de_chats_importados():
+    contenido = (
+        "5/3/2019, 10:20 - Corredor Imp: Trigo navarro 275000 a12 x 30\n"
+        "5/3/2019, 10:21 - +54 9 11 6038-3763: hola, me sumo\n"
+    ).encode()
+    cliente.post("/api/importar", files={"archivo": ("c.txt", contenido, "text/plain")}, data={"corredor": ""})
+    lista = {c["corredor"]: c for c in cliente.get("/api/corredores").json()}
+    assert lista["+54 9 11 6038-3763"]["mensajes"] == 1 and lista["Corredor Imp"]["cotizaciones"] == 1
+    assert not any(f["corredor"] in lista for f in cliente.get("/api/fuentes").json() if f["corredor"])
+
+    # Eliminar: va a la papelera y sale del selector; restaurar lo devuelve.
+    r = cliente.post("/api/corredores/eliminar", json={"corredor": "+54 9 11 6038-3763"}).json()
+    assert r["mensajes"] == 1
+    assert "+54 9 11 6038-3763" not in cliente.get("/api/opciones").json()["corredores"]
+    fila = next(c for c in cliente.get("/api/corredores").json() if c["corredor"] == "+54 9 11 6038-3763")
+    assert (fila["mensajes"], fila["eliminados"]) == (0, 1)
+    assert cliente.post("/api/corredores/restaurar", json={"corredor": "+54 9 11 6038-3763"}).json()["mensajes"] == 1
+    assert "+54 9 11 6038-3763" in cliente.get("/api/opciones").json()["corredores"]
+
+    # Renombrar/unificar: mensajes y cotizaciones pasan al nombre nuevo.
+    r = cliente.post("/api/corredores/renombrar", json={"de": "Corredor Imp", "a": "Corredor X"}).json()
+    assert (r["mensajes"], r["cotizaciones"]) == (1, 1)
+    assert "Corredor Imp" not in cliente.get("/api/opciones").json()["corredores"]
+    assert cliente.get("/api/cotizaciones?corredor=Corredor X&destino=navarro&desde=2019-03-05&hasta=2019-03-05").json()["items"]
+
+    # Los corredores de una fuente se cambian desde la fuente, no desde acá.
+    f = next(f for f in cliente.get("/api/fuentes").json() if f["corredor"])
+    assert cliente.post("/api/corredores/eliminar", json={"corredor": f["corredor"]}).status_code == 422
+    assert cliente.post("/api/corredores/renombrar", json={"de": "No existe", "a": "X"}).status_code == 404

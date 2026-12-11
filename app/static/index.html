@@ -250,6 +250,15 @@
             <tbody id="t-fuentes"></tbody>
           </table>
         </div>
+
+        <div class="pt-titulo im-subtitulo"><h3>Corredores de chats importados</h3></div>
+        <p class="rv-nota rv-nota--info">Nombres que no son de ninguna fuente de WhatsApp: vienen de chats importados. Si al importar el campo «Corredor» quedó vacío, cada remitente aparece como corredor (a veces solo con su teléfono). Podés <strong>renombrarlo</strong> (si ponés un nombre que ya existe, se unifican) o <strong>eliminarlo</strong>: sus mensajes van a la papelera y se pueden restaurar desde acá.</p>
+        <div class="rv-card im-tabla">
+          <table class="rv-tabla im-corr-tabla">
+            <thead><tr><th>Corredor</th><th class="md-num">Mensajes</th><th class="md-num">Cotizaciones</th><th class="ocultar-movil">Período</th><th>Acciones</th></tr></thead>
+            <tbody id="t-corredores"></tbody>
+          </table>
+        </div>
       </section>
 
       <!-- IMPORTAR -->
@@ -503,7 +512,7 @@ function mostrar(vista) {
   if (vista === "informativos") cargarInformativos();
   if (vista === "estadisticas") cargarEstadisticas();
   if (vista === "mercado") cargarMercado();
-  if (vista === "fuentes") cargarFuentes();
+  if (vista === "fuentes") { cargarFuentes(); cargarCorredores(); }
   if (vista === "usuarios") cargarUsuarios();
   if (vista === "configuracion") cargarConfiguracion();
 }
@@ -1023,6 +1032,49 @@ async function cargarFuentes() {
         : "Corredor guardado."); cargarOpciones(); })
       .catch(fallo));
 }
+// ---- Corredores de chats importados ----
+async function cargarCorredores() {
+  let cs;
+  try { cs = await api("/api/corredores"); } catch (e) { return fallo(e); }
+  const fecha = (f) => f ? f.split("-").reverse().join("/") : "";
+  $("#t-corredores").innerHTML = cs.map((c, i) => {
+    const enPapelera = !c.mensajes && c.eliminados;
+    return `<tr class="${enPapelera ? "im-corr-papelera" : ""}">
+      <td><strong>${esc(c.corredor)}</strong>${enPapelera ? ' <span class="rv-chip rv-chip--neutro">En la papelera</span>' : ""}</td>
+      <td class="rv-num md-num">${num(c.mensajes)}${c.eliminados && c.mensajes ? ` <small class="rv-meta">(+${num(c.eliminados)} en papelera)</small>` : ""}</td>
+      <td class="rv-num md-num">${num(c.cotizaciones)}</td>
+      <td class="ocultar-movil rv-num">${fecha(c.desde)}${c.hasta !== c.desde ? ` – ${fecha(c.hasta)}` : ""}</td>
+      <td><span class="im-corr-acc">
+        ${enPapelera
+          ? `<button type="button" class="rv-btn rv-btn--secundario" data-corr="${i}" data-acc="restaurar"><span data-icono="deshacer" data-tamano="16"></span>Restaurar</button>`
+          : `<button type="button" class="rv-btn rv-btn--fantasma" data-corr="${i}" data-acc="renombrar"><span data-icono="lapiz" data-tamano="16"></span>Renombrar</button>
+             <button type="button" class="rv-btn rv-btn--fantasma im-btn-borrar" data-corr="${i}" data-acc="eliminar"><span data-icono="papelera" data-tamano="16"></span>Eliminar</button>`}
+      </span></td></tr>`;
+  }).join("") || '<tr><td colspan="5" class="pt-vacio">No hay corredores fuera de las fuentes.</td></tr>';
+  pintarIconos($("#t-corredores"));
+  $("#t-corredores").onclick = async (e) => {
+    const b = e.target.closest("[data-acc]"); if (!b) return;
+    const c = cs[Number(b.dataset.corr)];
+    try {
+      if (b.dataset.acc === "renombrar") {
+        const a = prompt(`Nuevo nombre para «${c.corredor}».\nSi ponés el nombre de otro corredor (por ejemplo una fuente), quedan unificados.`, c.corredor);
+        if (a === null || !a.trim() || a.trim() === c.corredor) return;
+        const r = await api("/api/corredores/renombrar", { method: "POST", json: { de: c.corredor, a } });
+        avisar(`«${c.corredor}» pasó a «${a.trim()}»: ${num(r.mensajes)} mensajes y ${num(r.cotizaciones)} cotizaciones.`);
+      } else if (b.dataset.acc === "eliminar") {
+        if (!confirm(`¿Mandar a la papelera los ${num(c.mensajes)} mensajes de «${c.corredor}»${c.cotizaciones ? ` (se quitan sus ${num(c.cotizaciones)} cotizaciones)` : ""}?\n\nSe puede deshacer con «Restaurar».`)) return;
+        const r = await api("/api/corredores/eliminar", { method: "POST", json: { corredor: c.corredor } });
+        avisar(`«${c.corredor}»: ${num(r.mensajes)} mensajes a la papelera.`);
+      } else {
+        b.disabled = true;
+        const r = await api("/api/corredores/restaurar", { method: "POST", json: { corredor: c.corredor } });
+        avisar(`«${c.corredor}» restaurado: ${num(r.mensajes)} mensajes, ${num(r.cotizaciones)} cotizaciones.`);
+      }
+    } catch (ex) { return fallo(ex); }
+    cargarCorredores(); cargarOpciones(); cargarResumen();
+  };
+}
+
 $("#b-reprocesar").onclick = async () => {
   const desde = $("#r-desde").value;
   const aviso = desde
