@@ -393,3 +393,63 @@ def test_corredores_de_chats_importados():
     f = next(f for f in cliente.get("/api/fuentes").json() if f["corredor"])
     assert cliente.post("/api/corredores/eliminar", json={"corredor": f["corredor"]}).status_code == 422
     assert cliente.post("/api/corredores/renombrar", json={"de": "No existe", "a": "X"}).status_code == 404
+
+
+# --------------------------------------------------------------------------- nombres desde Evolution
+from app import config as _config, nombres  # noqa: E402
+
+GRUPO = "120363409324899071@g.us"
+CONTACTO = "5493412132697@s.whatsapp.net"
+
+
+def _evolution_falso(metodo, ruta, cuerpo=None, timeout=20):
+    if ruta.startswith("/group/fetchAllGroups/"):
+        return [{"id": GRUPO, "subject": "Duka Granos – Trigo"}, {"id": "1@g.us", "subject": "."}]
+    if ruta.startswith("/group/findGroupInfos/"):
+        return {"id": GRUPO, "subject": "Duka Granos – Trigo"}
+    if ruta.startswith("/chat/findContacts/"):
+        return [{"remoteJid": CONTACTO, "pushName": ".", "name": "Diaz Riganti Cereales"},
+                {"remoteJid": "5491100000099@s.whatsapp.net", "pushName": "5491100000099"}]
+    raise AssertionError(ruta)
+
+
+def test_nombre_util():
+    assert nombres.nombre_util(".") is None and nombres.nombre_util(" ~ ") is None
+    assert nombres.nombre_util("+5491100000099", "5491100000099@s.whatsapp.net") is None
+    assert nombres.nombre_util("  Duka   Granos ") == "Duka Granos"
+
+
+def test_grupos_y_contactos(monkeypatch):
+    monkeypatch.setattr(nombres, "_api", _evolution_falso)
+    assert nombres.grupos() == {GRUPO: "Duka Granos – Trigo"}
+    # name (agenda) gana sobre pushName "."; un pushName que es el número no sirve
+    assert nombres.contactos() == {CONTACTO: "Diaz Riganti Cereales"}
+
+
+def test_sin_api_key_no_consulta():
+    if not _config.EVOLUTION_API_KEY:
+        assert cliente.post("/api/fuentes/nombres").status_code == 503
+
+
+def test_grupo_nuevo_trae_nombre_y_muestra_quien_escribio(monkeypatch):
+    monkeypatch.setattr(nombres, "_api", _evolution_falso)
+    monkeypatch.setattr(_config, "EVOLUTION_API_KEY", "clave-test")
+    url = "/webhook/evolution?token=secreto-test"
+    p = payload("hola", jid=GRUPO, wa_id="G0")
+    cliente.post(url, json=p)
+    f = next(f for f in cliente.get("/api/fuentes").json() if f["jid"] == GRUPO)
+    assert f["nombre"] == "Duka Granos – Trigo"
+    cliente.patch(f"/api/fuentes/{f['id']}", json={"activo": True, "corredor": "Duka 5"})
+    p = payload("Soja Rosario 330 usd dispo", jid=GRUPO, wa_id="G1")
+    p["data"]["key"]["participant"] = "5491155550000@s.whatsapp.net"
+    p["data"]["pushName"] = "Juan Pérez"
+    cliente.post(url, json=p)
+    fila = next(c for c in cliente.get("/api/cotizaciones?corredor=Duka 5").json()["items"] if c["precio"] == 330)
+    assert fila["corredor"] == "Duka 5" and fila["remitente"] == "Juan Pérez"
+
+    # Botón "Traer nombres": completa el contacto con pushName "."
+    cliente.post(url, json=payload("buen día", jid=CONTACTO, wa_id="C0"))
+    r = cliente.post("/api/fuentes/nombres").json()
+    assert r["errores"] == [] and r["contactos"] >= 1
+    f = next(f for f in cliente.get("/api/fuentes").json() if f["jid"] == CONTACTO)
+    assert f["nombre"] == "Diaz Riganti Cereales"

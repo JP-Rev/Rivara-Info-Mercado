@@ -237,6 +237,7 @@
         <div class="pt-titulo">
           <h2>Fuentes</h2>
           <div class="pt-titulo-acciones">
+            <button type="button" class="rv-btn rv-btn--fantasma" id="b-nombres" title="Nombre de cada grupo y contacto según Evolution">Traer nombres de WhatsApp</button>
             <label class="im-reproc">Reprocesar desde
               <input class="rv-input" type="date" id="r-desde" aria-label="Reprocesar desde">
             </label>
@@ -593,7 +594,7 @@ async function cargarCotizaciones() {
     tr.className = "im-dato";
     tr.tabIndex = 0;
     tr.innerHTML = `<td class="im-fecha rv-num c-fecha">${esc(fechaCorta(c.fecha))}</td>
-      <td class="c-corr">${esc(c.corredor) || nada}</td><td class="c-grano">${esc(c.grano) || nada}</td>
+      <td class="c-corr">${esc(c.corredor) || nada}${c.remitente ? `<small class="im-remitente" title="Quién escribió en el grupo">${esc(c.remitente)}</small>` : ""}</td><td class="c-grano">${esc(c.grano) || nada}</td>
       <td class="c-dest">${esc(c.destino) || nada}</td>
       <td class="im-precio rv-num c-precio">${precioHtml(c)}</td>
       <td class="c-plazo" data-l="Pago">${esc(c.plazo_pago) || nada}</td><td class="c-entrega" data-l="Entrega">${esc(c.entrega) || nada}</td>
@@ -664,7 +665,7 @@ function tarjetaMensaje(m) {
   const admin = yo?.es_admin;
   return `<article class="rv-card im-mensaje${m.revisado || m.eliminado ? "" : " im-pendiente"}" data-id="${m.id}">
     <div class="im-mensaje-cab">
-      <span class="rv-meta rv-num">${esc(fechaCorta(m.fecha))} · ${esc(m.corredor)}</span>
+      <span class="rv-meta rv-num">${esc(fechaCorta(m.fecha))} · ${esc(m.corredor)}${m.remitente_grupo ? ` · escribió ${esc(m.remitente_grupo)}` : ""}</span>
       ${m.eliminado ? '<span class="rv-chip rv-chip--neutro">Eliminado</span>' : ""}
       ${m.revisado || m.eliminado ? "" : '<span class="rv-chip rv-chip--tint"><span class="rv-punto"></span>Sin revisar</span>'}
       <span class="im-mensaje-acciones">
@@ -1032,6 +1033,19 @@ async function cargarFuentes() {
         : "Corredor guardado."); cargarOpciones(); })
       .catch(fallo));
 }
+$("#b-nombres").onclick = async () => {
+  const b = $("#b-nombres"); b.disabled = true; b.textContent = "Consultando WhatsApp…";
+  try {
+    const r = await api("/api/fuentes/nombres", { method: "POST" });
+    const partes = [`${num(r.grupos)} grupos y ${num(r.contactos)} contactos con nombre nuevo`];
+    if (r.sin_nombre.length) partes.push(`sin nombre en WhatsApp: ${r.sin_nombre.join(", ")}`);
+    if (r.errores.length) partes.push(`no se pudo: ${r.errores.join(" · ")}`);
+    avisar(partes.join(". ") + ".", r.errores.length ? "error" : "ok");
+    cargarFuentes();
+  } catch (e) { fallo(e); }
+  b.disabled = false; b.textContent = "Traer nombres de WhatsApp";
+};
+
 // ---- Corredores de chats importados ----
 async function cargarCorredores() {
   let cs;

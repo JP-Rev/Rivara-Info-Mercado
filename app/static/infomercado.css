@@ -494,3 +494,4 @@ pre.im-original {
 .im-corr-acc { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .im-corr-papelera td { color: var(--rv-texto-3); }
 .im-corr-tabla td { vertical-align: middle; }
+.im-remitente { display: block; font-size: 12px; color: var(--rv-texto-3); }

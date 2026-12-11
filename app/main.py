@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import Session, object_session
 
-from . import auth, config, correo, dolar, estadisticas, mercado, monitor
+from . import auth, config, correo, dolar, estadisticas, mercado, monitor, nombres
 from .db import Base, engine, get_session, migrar
 from .evolution import extraer_mensajes
 from .ingesta import generar_cotizaciones, guardar_mensaje, reprocesar
@@ -88,6 +88,11 @@ async def webhook_evolution(request: Request, token: str = "", evento: str | Non
                 corredor=None if m["es_grupo"] else m["remitente"],
                 activo=config.AUTO_ACTIVAR_FUENTES,
             )
+            if m["es_grupo"] and config.EVOLUTION_API_KEY:
+                try:
+                    fuente.nombre = await asyncio.to_thread(nombres.nombre_grupo, m["chat_jid"])
+                except nombres.EvolutionError as e:
+                    log.info("webhook: no se pudo leer el nombre del grupo: %s", e)
             s.add(fuente)
             s.commit()
         if not fuente.activo:
@@ -169,6 +174,13 @@ def _redondeo(v: float, moneda: str) -> float:
     return round(v, 0 if moneda == "ARS" else 2)
 
 
+def _remitente_grupo(m: Mensaje, corredor: str | None) -> str | None:
+    """En un grupo, el nombre de quien escribió (si no es el mismo corredor)."""
+    if m.chat_jid and m.chat_jid.endswith("@g.us") and m.remitente and m.remitente != corredor:
+        return m.remitente
+    return None
+
+
 def _fila(c: Cotizacion, incluir_mensaje: bool = True, conv: dolar.Conversor | None = None) -> dict:
     d = {
         "id": c.id,
@@ -186,6 +198,7 @@ def _fila(c: Cotizacion, incluir_mensaje: bool = True, conv: dolar.Conversor | N
         "observaciones": c.observaciones,
         "linea_original": c.linea_original,
         "mensaje_id": c.mensaje_id,
+        "remitente": _remitente_grupo(c.mensaje, c.corredor),
         "editada": c.mensaje.editado,
         "modalidad": c.modalidad,
         "prima": float(c.prima) if c.prima is not None else None,
@@ -311,7 +324,7 @@ def resumen(s: Session = Depends(get_session)):
 
 def _mensaje(m: Mensaje) -> dict:
     return {"id": m.id, "fecha": m.fecha.isoformat(sep=" ", timespec="minutes"), "corredor": m.corredor,
-            "remitente": m.remitente, "tipo": m.tipo, "texto": m.texto, "origen": m.origen, "revisado": m.revisado,
+            "remitente": m.remitente, "remitente_grupo": _remitente_grupo(m, m.corredor), "tipo": m.tipo, "texto": m.texto, "origen": m.origen, "revisado": m.revisado,
             "eliminado": m.eliminado, "editado": m.editado}
 
 
@@ -754,6 +767,17 @@ def listar_fuentes(s: Session = Depends(get_session)):
          "creado_en": f.creado_en.isoformat(sep=" ", timespec="minutes") if f.creado_en else None}
         for f in s.scalars(select(Fuente).order_by(Fuente.activo.desc(), Fuente.creado_en.desc()))
     ]
+
+
+@app.post("/api/fuentes/nombres", dependencies=[admin_requerido])
+async def traer_nombres(s: Session = Depends(get_session)):
+    """Completa "Nombre en WhatsApp" con el nombre de cada grupo y contacto según Evolution."""
+    if not config.EVOLUTION_API_KEY:
+        raise HTTPException(503, "Falta EVOLUTION_API_KEY en el .env de la app.")
+    res = await asyncio.to_thread(nombres.actualizar_fuentes, s)
+    if res["errores"] and not (res["grupos"] or res["contactos"]):
+        raise HTTPException(502, " · ".join(res["errores"]))
+    return res
 
 
 @app.patch("/api/fuentes/{fuente_id}", dependencies=[admin_requerido])
