@@ -1,6 +1,6 @@
 """Control de la conexión de WhatsApp en Evolution API, con avisos por mail.
 
-- Consulta el estado de la instancia una vez por hora, de 05:00 a 21:00.
+- Consulta el estado de la instancia una vez por hora, todo el día (MONITOR_HORA_DESDE/HASTA lo acotan).
 - Si falla, repite a los 5 minutos; con MONITOR_FALLOS_PARA_AVISAR fallos
   seguidos manda "WhatsApp desconectado". Cuando vuelve, manda "WhatsApp reconectado".
 - Si dice conectado pero no entra ningún mensaje en MONITOR_SILENCIO_HORAS
@@ -319,7 +319,7 @@ def _duracion(d: timedelta) -> str:
 # --------------------------------------------------------------------------- bucle
 
 def en_horario(t: datetime) -> bool:
-    """De MONITOR_HORA_DESDE a MONITOR_HORA_HASTA inclusive (05:00 a 21:00)."""
+    """De MONITOR_HORA_DESDE a MONITOR_HORA_HASTA inclusive (por defecto 00:00 a 24:00: siempre)."""
     minutos = t.hour * 60 + t.minute
     return config.MONITOR_HORA_DESDE * 60 <= minutos <= config.MONITOR_HORA_HASTA * 60
 

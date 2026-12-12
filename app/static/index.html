@@ -973,7 +973,7 @@ function pintarConfiguracion(c) {
   chip.textContent = texto; chip.className = `rv-chip ${clase}`;
   $("#cfg-wa-detalle").textContent = wa.estado === "conectado" ? `Instancia «${c.instancia}» vinculada.` : (wa.detalle || "");
   const partes = [];
-  if (wa.ultimo_control) partes.push(`Último control: ${fechaHora(wa.ultimo_control)} (cada ${c.intervalo_seg >= 3600 ? Math.round(c.intervalo_seg / 3600) + " h" : Math.round(c.intervalo_seg / 60) + " min"}, de ${c.horario})`);
+  if (wa.ultimo_control) partes.push(`Último control: ${fechaHora(wa.ultimo_control)} (cada ${c.intervalo_seg >= 3600 ? Math.round(c.intervalo_seg / 3600) + " h" : Math.round(c.intervalo_seg / 60) + " min"}, ${c.horario === "todo el día" ? c.horario : "de " + c.horario})`);
   if (wa.estado === "caido" && wa.caido_desde) partes.push(`caído desde ${fechaHora(wa.caido_desde)}`);
   if (wa.ultimo_informe) partes.push(`último informe: ${fechaHora(wa.ultimo_informe).slice(0, 8)}`);
   if (wa.error_mail) partes.push(`último error de correo: ${wa.error_mail}`);

@@ -273,7 +273,7 @@ arrancar consulta una vez para tener un valor a la vista.
 
 ## Aviso por mail si se cae WhatsApp
 
-La app consulta una vez por hora, de 05:00 a 21:00, el estado de la instancia
+La app consulta una vez por hora, las 24 h, el estado de la instancia
 en Evolution API (`/instance/connectionState`). Si un control falla lo repite a
 los 5 minutos, y si vuelve a fallar manda
 **«WhatsApp desconectado»** con los pasos para volver a vincular el teléfono;
@@ -301,7 +301,7 @@ un aviso falso. Ajustes: `MONITOR_SILENCIO_HORAS` (3; 0 lo apaga) y
 - Variables: `EVOLUTION_API_KEY` (la misma de `evolution/.env`),
   `EVOLUTION_INSTANCIA`, `EVOLUTION_URL_PUBLICA`, `SMTP_HOST`, `SMTP_PORT`,
   `MAIL_FROM`; ajustes finos: `MONITOR_INTERVALO_SEG` (3600),
-  `MONITOR_HORA_DESDE` (5), `MONITOR_HORA_HASTA` (21),
+  `MONITOR_HORA_DESDE` (0), `MONITOR_HORA_HASTA` (24) para acotarlo a una franja,
   `MONITOR_REINTENTO_SEG` (300), `MONITOR_FALLOS_PARA_AVISAR` (2).
 
 ## Backups

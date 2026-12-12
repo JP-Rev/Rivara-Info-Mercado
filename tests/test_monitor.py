@@ -179,7 +179,16 @@ def test_correo_real_contra_smtp_falso(monkeypatch):
     assert "Subject:" in cuerpo and "From: Info Mercado <avisos@example.com>" in cuerpo
 
 
-def test_horario_y_esperas():
+def test_por_defecto_controla_todo_el_dia():
+    t = lambda h, m=0: datetime(2026, 12, 9, h, m)
+    assert all(monitor.en_horario(t(h, m)) for h in range(24) for m in (0, 59))
+    assert monitor.siguiente_espera(t(23, 30), "conectado", 0) == 3600
+    assert monitor.siguiente_espera(t(2), "conectado", 1) == 300
+
+
+def test_horario_y_esperas(monkeypatch):
+    monkeypatch.setattr(config, "MONITOR_HORA_DESDE", 5)
+    monkeypatch.setattr(config, "MONITOR_HORA_HASTA", 21)
     t = lambda h, m=0: datetime(2026, 12, 9, h, m)
     assert monitor.en_horario(t(5)) and monitor.en_horario(t(21)) and monitor.en_horario(t(12, 30))
     assert not monitor.en_horario(t(4, 59)) and not monitor.en_horario(t(21, 1))
