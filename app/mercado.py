@@ -252,9 +252,12 @@ def importar_xlsx(s: Session, datos: bytes, archivo: str = "") -> dict:
         wb.close()
     usada = _tarifa_usada(datos, nombres)
 
-    from .tarifas import nombres_pdf
+    from .tarifas import descartadas, nombres_pdf
 
     de_pdf = nombres_pdf(s)  # las cargadas desde el PDF de referencia no se tocan
+    tarifas = {n: v for n, v in tarifas.items() if n not in descartadas(s)}  # las borradas a mano no vuelven
+    if not tarifas and not de_pdf:
+        raise ReferenciaError("Todas las tarifas de la planilla están borradas en la app.")
     s.execute(delete(DestinoReferencia))
     s.execute(delete(Tarifa).where(Tarifa.nombre.not_in(de_pdf)) if de_pdf else delete(Tarifa))
     s.add_all(DestinoReferencia(**d) for d in destinos)
@@ -265,7 +268,7 @@ def importar_xlsx(s: Session, datos: bytes, archivo: str = "") -> dict:
     if actual in de_pdf:  # se eligió una tarifa de PDF: la planilla no la cambia
         elegida = actual
     else:
-        elegida = usada if usada in tarifas else (actual if actual in tarifas else list(tarifas)[-1])
+        elegida = usada if usada in tarifas else (actual if actual in tarifas else (list(tarifas) or sorted(de_pdf))[-1])
     guardar(s, "mercado_tarifa", elegida)
     guardar(s, "mercado_importado", f"{_ahora():%Y-%m-%d %H:%M}" + (f" · {archivo[:80]}" if archivo else ""))
     s.commit()

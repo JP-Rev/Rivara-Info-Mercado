@@ -240,3 +240,29 @@ def test_recordatorio_de_tarifas(monkeypatch):
         with pytest.raises(tarifas.TarifaError):
             tarifas.cambiar_aviso(s, destinatarios_txt="no-es-mail")
         s.rollback()
+
+
+def test_borrar_tarifas_y_que_la_planilla_no_las_traiga_de_nuevo():
+    from app import tarifas
+    with SessionLocal() as s:
+        mercado.guardar(s, "tarifas_descartadas", None)
+        mercado.importar_xlsx(s, _planilla(), "seguimiento.xlsx")
+        tarifas.importar_pdf(s, _pdf_tarifa(200))
+        assert mercado.ajustes(s)["tarifa"] == "Catac Enero 26"
+        with pytest.raises(tarifas.TarifaError):
+            tarifas.borrar(s, ["Catac Enero 26"])  # la que está en uso, no
+        assert tarifas.borrar(s, ["Vieja", "Nueva", "no existe"]) == ["Nueva", "Vieja"]
+        assert mercado.ajustes(s)["tarifas"] == ["Catac Enero 26"]
+        mercado.importar_xlsx(s, _planilla(), "seguimiento.xlsx")
+        s.commit()
+        aj = mercado.ajustes(s)
+        assert aj["tarifas"] == ["Catac Enero 26"] and aj["tarifa"] == "Catac Enero 26"
+        # Volver a cargar el PDF con el nombre de una borrada la recupera
+        tarifas.importar_pdf(s, _pdf_tarifa(200), usar=False, nombre="Vieja")
+        assert "Vieja" not in tarifas.descartadas(s) and "Vieja" in mercado.ajustes(s)["tarifas"]
+        tarifas.borrar(s, ["Vieja"])
+        mercado.guardar(s, "tarifas_descartadas", None)
+        mercado.guardar(s, "tarifas_pdf", None)
+        mercado.importar_xlsx(s, _planilla(), "seguimiento.xlsx")
+        mercado.cambiar_ajustes(s, tarifa="Nueva")
+        s.commit()

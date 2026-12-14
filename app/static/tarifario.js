@@ -21,6 +21,10 @@
       ? "Todavía no hay tarifario: un administrador lo carga subiendo la planilla en Configuración → Mercado diario."
       : enUso ? "Es la tarifa que usa Mercado diario." : `Mercado diario usa «${d.en_uso || "ninguna"}». Esta se puede consultar y cotizar.`;
     $("#tf-usar").classList.toggle("oculto", !esAdmin() || enUso || !d.tarifas.length);
+    $("#tf-borrar-una").classList.toggle("oculto", enUso || !d.tarifas.length);
+    const otras = d.tarifas.filter((t) => t !== d.en_uso).length;
+    $("#tf-borrar-otras").classList.toggle("oculto", !otras);
+    $("#tf-borrar-otras").lastChild.textContent = `Borrar las otras ${otras} ${otras === 1 ? "tarifa" : "tarifas"} (queda «${d.en_uso}»)`;
 
     const desc = d.descuento_pct;
     $("#tf-titulo").textContent = d.tarifa ? `${d.tarifa}${desc ? ` con ${pct(desc)} de descuento` : ""}` : "Tarifa";
@@ -99,6 +103,25 @@
       avisar(`Mercado diario ahora usa «${datos.tarifa}».`);
       cargar(datos.tarifa);
     } catch (ex) { fallo(ex); }
+  };
+
+  // ---- Borrar tarifas (administradores) ----
+  async function borrar(cuerpo, pregunta) {
+    if (!confirm(pregunta)) return;
+    try {
+      const r = await api("/api/tarifario/borrar", { method: "POST", json: cuerpo });
+      avisar(r.borradas.length ? `Se borraron ${r.borradas.length} ${r.borradas.length === 1 ? "tarifa" : "tarifas"}.` : "No había nada para borrar.");
+      cargar();
+    } catch (ex) { fallo(ex); }
+  }
+  $("#tf-borrar-una").onclick = () => borrar({ tarifas: [datos.tarifa] },
+    `¿Borrar la tarifa «${datos.tarifa}»?\n\nAl volver a subir la planilla no se recarga. Para recuperarla, se vuelve a cargar su PDF.`);
+  $("#tf-borrar-otras").onclick = () => {
+    const otras = datos.tarifas.filter((t) => t !== datos.en_uso);
+    borrar({ todas_menos_en_uso: true },
+      `¿Borrar ${otras.length} ${otras.length === 1 ? "tarifa" : "tarifas"} y dejar solo «${datos.en_uso}»?\n\n`
+      + otras.slice(0, 12).join("\n") + (otras.length > 12 ? `\n… y ${otras.length - 12} más` : "")
+      + "\n\nAl volver a subir la planilla no se recargan.");
   };
 
   // ---- Carga del PDF (administradores) ----

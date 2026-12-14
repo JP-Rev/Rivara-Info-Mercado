@@ -667,3 +667,5 @@ pre.im-original {
 .tf-usd { font-size: 20px; color: var(--rv-verde); }
 .tf-total .tf-usd { font-size: 17px; }
 .tf-tc { margin-top: 6px; font-size: 12px; }
+.tf-borrar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
+.tf-borrar .rv-btn { color: var(--rv-bordo); }

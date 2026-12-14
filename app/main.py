@@ -633,6 +633,24 @@ async def cargar_tarifa_pdf(archivo: UploadFile = File(...), usar: bool = Form(T
         raise HTTPException(422, str(e)) from None
 
 
+class BorrarTarifas(BaseModel):
+    tarifas: list[str] | None = None
+    todas_menos_en_uso: bool = False
+
+
+@app.post("/api/tarifario/borrar", dependencies=[admin_requerido])
+def borrar_tarifas(pedido: BorrarTarifas, s: Session = Depends(get_session)):
+    nombres = pedido.tarifas or []
+    if pedido.todas_menos_en_uso:
+        en_uso = mercado.ajustes(s)["tarifa"]
+        nombres = [n for n in mercado.ajustes(s)["tarifas"] if n != en_uso]
+    try:
+        borradas = tarifas.borrar(s, nombres)
+    except tarifas.TarifaError as e:
+        raise HTTPException(422, str(e)) from None
+    return {"borradas": borradas, "tarifario": mercado.tarifario(s)}
+
+
 class AvisoTarifas(BaseModel):
     destinatarios: str | None = None
     fechas: str | None = None

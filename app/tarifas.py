@@ -101,6 +101,37 @@ def estadias(s: Session) -> dict[str, float]:
         return {}
 
 
+def descartadas(s: Session) -> set[str]:
+    """Tarifas borradas a mano: al volver a subir la planilla no se recargan."""
+    try:
+        return set(json.loads(leer(s, "tarifas_descartadas") or "[]"))
+    except ValueError:
+        return set()
+
+
+def _guardar_lista(s: Session, clave: str, valores: set[str]) -> None:
+    guardar(s, clave, json.dumps(sorted(valores), ensure_ascii=False))
+
+
+def borrar(s: Session, nombres: list[str]) -> list[str]:
+    """Borra tarifas (nunca la que usa Mercado diario). Devuelve las que borró."""
+    en_uso = leer(s, "mercado_tarifa")
+    existentes = {n for n, in s.query(Tarifa.nombre).distinct()}
+    if en_uso in nombres:
+        raise TarifaError(f"«{en_uso}» es la tarifa que usa Mercado diario: elegí otra antes de borrarla.")
+    borrar_ = sorted(set(nombres) & existentes)
+    if not borrar_:
+        return []
+    s.execute(delete(Tarifa).where(Tarifa.nombre.in_(borrar_)))
+    _guardar_lista(s, "tarifas_descartadas", descartadas(s) | set(borrar_))
+    _guardar_lista(s, "tarifas_pdf", nombres_pdf(s) - set(borrar_))
+    est = {k: v for k, v in estadias(s).items() if k not in borrar_}
+    guardar(s, "tarifas_estadia", json.dumps(est, ensure_ascii=False))
+    s.commit()
+    log.info("tarifas: borradas %s", ", ".join(borrar_))
+    return borrar_
+
+
 def importar_pdf(s: Session, datos: bytes, usar: bool = True, nombre: str | None = None) -> dict:
     leido = leer_pdf(datos)
     nombre = (nombre or "").strip()[:80] or nombre_para(leido["fecha"])
@@ -108,6 +139,7 @@ def importar_pdf(s: Session, datos: bytes, usar: bool = True, nombre: str | None
     s.execute(delete(Tarifa).where(Tarifa.nombre == nombre))
     s.add_all(Tarifa(nombre=nombre, km=km, pesos=v) for km, v in leido["valores"].items())
     guardar(s, "tarifas_pdf", json.dumps(sorted(nombres_pdf(s) | {nombre}), ensure_ascii=False))
+    _guardar_lista(s, "tarifas_descartadas", descartadas(s) - {nombre})  # cargarla de nuevo la recupera
     if leido["estadia"] is not None:
         est = estadias(s)
         est[nombre] = leido["estadia"]
