@@ -252,13 +252,20 @@ def importar_xlsx(s: Session, datos: bytes, archivo: str = "") -> dict:
         wb.close()
     usada = _tarifa_usada(datos, nombres)
 
+    from .tarifas import nombres_pdf
+
+    de_pdf = nombres_pdf(s)  # las cargadas desde el PDF de referencia no se tocan
     s.execute(delete(DestinoReferencia))
-    s.execute(delete(Tarifa))
+    s.execute(delete(Tarifa).where(Tarifa.nombre.not_in(de_pdf)) if de_pdf else delete(Tarifa))
     s.add_all(DestinoReferencia(**d) for d in destinos)
     for nombre, valores in tarifas.items():
-        s.add_all(Tarifa(nombre=nombre, km=km, pesos=v) for km, v in valores.items())
+        if nombre not in de_pdf:
+            s.add_all(Tarifa(nombre=nombre, km=km, pesos=v) for km, v in valores.items())
     actual = leer(s, "mercado_tarifa")
-    elegida = usada if usada in tarifas else (actual if actual in tarifas else list(tarifas)[-1])
+    if actual in de_pdf:  # se eligió una tarifa de PDF: la planilla no la cambia
+        elegida = actual
+    else:
+        elegida = usada if usada in tarifas else (actual if actual in tarifas else list(tarifas)[-1])
     guardar(s, "mercado_tarifa", elegida)
     guardar(s, "mercado_importado", f"{_ahora():%Y-%m-%d %H:%M}" + (f" · {archivo[:80]}" if archivo else ""))
     s.commit()
@@ -378,6 +385,14 @@ def cotizar_flete(s: Session, km: float, nombre: str | None = None, toneladas: f
     if toneladas:
         res["total"] = round(neto * toneladas, 2)
         res["total_sin_descuento"] = round(pesos * toneladas, 2)
+    # En dólares, con el BNA divisa que usa Mercado diario (el último publicado)
+    tc = _tc(s, _ahora().date(), aj["tc"])
+    res["tc"] = {"tipo": aj["tc"], "valor": tc[1], "fecha": tc[0].isoformat()} if tc else None
+    if tc:
+        res["neto_usd"] = round(neto / tc[1], 2)
+        res["pesos_usd"] = round(pesos / tc[1], 2)
+        if toneladas:
+            res["total_usd"] = round(neto * toneladas / tc[1], 2)
     return res
 
 

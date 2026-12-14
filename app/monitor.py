@@ -348,6 +348,11 @@ def _un_control() -> float:
         ahora = _ahora()
         if en_horario(ahora):
             controlar(s, ahora)
+        try:
+            from . import tarifas
+            tarifas.revisar(s, ahora)
+        except Exception:  # noqa: BLE001 — el recordatorio no puede frenar el control de WhatsApp
+            log.exception("tarifas: error al revisar el recordatorio")
         return siguiente_espera(_ahora(), leer(s, "wa_estado", "desconocido"), int(leer(s, "wa_fallos", "0")))
 
 

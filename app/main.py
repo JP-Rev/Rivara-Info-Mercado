@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import Session, object_session
 
-from . import auth, config, correo, dolar, estadisticas, mercado, monitor, nombres
+from . import auth, config, correo, dolar, estadisticas, mercado, monitor, nombres, tarifas
 from .db import Base, engine, get_session, migrar
 from .evolution import extraer_mensajes
 from .ingesta import generar_cotizaciones, guardar_mensaje, reprocesar
@@ -614,7 +614,54 @@ class MercadoCambio(BaseModel):
 
 @app.get("/api/tarifario", dependencies=[usuario_requerido])
 def ver_tarifario(tarifa: str | None = None, s: Session = Depends(get_session)):
-    return mercado.tarifario(s, tarifa)
+    t = mercado.tarifario(s, tarifa)
+    t["estadia"] = tarifas.estadias(s).get(t["tarifa"])
+    t["de_pdf"] = t["tarifa"] in tarifas.nombres_pdf(s)
+    return t
+
+
+@app.post("/api/tarifario/pdf", dependencies=[admin_requerido])
+async def cargar_tarifa_pdf(archivo: UploadFile = File(...), usar: bool = Form(True), nombre: str | None = Form(None),
+                            s: Session = Depends(get_session)):
+    """Sube el PDF de la tarifa de referencia (sin descuento) y la carga como una tarifa más."""
+    datos = await archivo.read(tarifas.MAX_PDF + 1)
+    if not datos.startswith(b"%PDF"):
+        raise HTTPException(422, "El archivo no es un PDF.")
+    try:
+        return tarifas.importar_pdf(s, datos, usar=usar, nombre=nombre)
+    except tarifas.TarifaError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+class AvisoTarifas(BaseModel):
+    destinatarios: str | None = None
+    fechas: str | None = None
+
+
+@app.get("/api/tarifario/aviso", dependencies=[admin_requerido])
+def ver_aviso_tarifas(s: Session = Depends(get_session)):
+    return tarifas.ajustes_aviso(s)
+
+
+@app.put("/api/tarifario/aviso", dependencies=[admin_requerido])
+def cambiar_aviso_tarifas(cambio: AvisoTarifas, s: Session = Depends(get_session)):
+    try:
+        tarifas.cambiar_aviso(s, cambio.destinatarios, cambio.fechas)
+    except tarifas.TarifaError as e:
+        raise HTTPException(422, str(e)) from None
+    s.commit()
+    return tarifas.ajustes_aviso(s)
+
+
+@app.post("/api/tarifario/aviso/prueba", dependencies=[admin_requerido])
+def probar_aviso_tarifas(s: Session = Depends(get_session)):
+    try:
+        tarifas.mail_de_prueba(s)
+    except tarifas.TarifaError as e:
+        raise HTTPException(422, str(e)) from None
+    except Exception as e:  # noqa: BLE001 — el error del relay se muestra tal cual
+        raise HTTPException(502, f"El relay no aceptó el mail: {e}") from None
+    return {"ok": True, "destinatarios": tarifas.destinatarios(s)}
 
 
 @app.get("/api/tarifario/cotizar", dependencies=[usuario_requerido])

@@ -35,6 +35,7 @@
       "</tbody>";
     $("#tf-nota").textContent = d.filas.length
       ? `Pesos por tonelada según los km desde el origen. La tabla llega hasta ${num(d.km_max)} km; si los km no están, se toma el tramo anterior (como la planilla).`
+        + (d.estadia ? ` Valor de estadía: ${pesos(d.estadia)}.` : "") + (d.de_pdf ? " Cargada desde el PDF de la tarifa de referencia." : "")
       : "";
   }
 
@@ -61,12 +62,17 @@
     const tramo = r.km_tabla !== Math.trunc(r.km) && r.km > 0 ? ` (tramo de ${num(r.km_tabla)} km)` : "";
     const det = [`Tarifa${tramo}: ${pesos(r.pesos)} /t`];
     if (r.descuento_pct) det.push(`Descuento ${pct(r.descuento_pct)}: − ${pesos(r.descuento)} /t`);
+    const usd = (v) => `USD ${num2(v)}`;
+    const tcTxt = r.tc ? `Dólar BNA divisa ${r.tc.tipo === "venta" ? "vendedor" : "comprador"} ${pesos(r.tc.valor)} (${r.tc.fecha.split("-").reverse().join("/")})` : "";
     caja.innerHTML = `
       <small>Flete por tonelada · ${num(r.km, 1)} km</small>
-      <strong class="rv-num tf-grande">${pesos(r.neto)}</strong>
+      <div class="tf-montos"><strong class="rv-num tf-grande">${pesos(r.neto)}</strong>${
+        r.neto_usd != null ? `<strong class="rv-num tf-usd">${usd(r.neto_usd)}</strong>` : ""}</div>
       <span class="rv-meta rv-num">${det.join(" · ")}</span>
-      ${r.total != null ? `<div class="tf-total"><small>Total ${num(r.toneladas, 2)} t</small><strong class="rv-num">${pesos(r.total)}</strong>${
+      ${r.total != null ? `<div class="tf-total"><small>Total ${num(r.toneladas, 2)} t</small><div class="tf-montos"><strong class="rv-num">${pesos(r.total)}</strong>${
+        r.total_usd != null ? `<strong class="rv-num tf-usd">${usd(r.total_usd)}</strong>` : ""}</div>${
         r.descuento_pct ? `<span class="rv-meta rv-num">sin descuento ${pesos(r.total_sin_descuento)}</span>` : ""}</div>` : ""}
+      <span class="rv-meta rv-num tf-tc">${r.tc ? tcTxt : "Sin cotización del dólar todavía: no se puede pasar a USD."}</span>
       ${r.fuera_de_tabla ? `<p class="rv-nota rv-nota--error">Pasa el máximo de la tabla (${num(r.km_max)} km): se usa el último valor.</p>` : ""}`;
   }
   const cotizarPronto = () => { clearTimeout(espera); espera = setTimeout(cotizar, 250); };
@@ -95,5 +101,64 @@
     } catch (ex) { fallo(ex); }
   };
 
-  window.cargarTarifario = () => cargar(datos?.tarifa);
+  // ---- Carga del PDF (administradores) ----
+  const errorEn = (id, msg) => { $(id).textContent = msg; $(id).classList.toggle("oculto", !msg); };
+  $("#tf-f-pdf").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = $("#tf-pdf").files[0];
+    if (!f) return errorEn("#tf-pdf-error", "Elegí el PDF de la tarifa.");
+    errorEn("#tf-pdf-error", "");
+    const b = $("#tf-pdf-subir"); b.disabled = true;
+    const fd = new FormData(); fd.append("archivo", f); fd.append("usar", $("#tf-pdf-usar").checked ? "true" : "false");
+    try {
+      const r = await api("/api/tarifario/pdf", { method: "POST", body: fd });
+      $("#tf-pdf").value = "";
+      avisar(`Tarifa «${r.tarifa}» ${r.reemplazo ? "actualizada" : "cargada"}: ${num(r.km_max)} km, de ${pesos(r.primero)} a ${pesos(r.ultimo)} /t.`
+        + (r.en_uso ? " Ya la usa Mercado diario." : ""));
+      await cargar(r.tarifa);
+      if (r.en_uso && !datos.descuento_pct) avisar(`Tarifa «${r.tarifa}» cargada. Recordá poner el descuento (%) si corresponde.`);
+    } catch (ex) { errorEn("#tf-pdf-error", ex.message); }
+    finally { b.disabled = false; }
+  };
+
+  // ---- Recordatorio por mail (administradores) ----
+  const fecha = (iso) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
+  function pintarAviso(a) {
+    if (document.activeElement !== $("#tf-aviso-para")) $("#tf-aviso-para").value = a.destinatarios.join(", ");
+    if (document.activeElement !== $("#tf-aviso-fechas")) $("#tf-aviso-fechas").value = a.fechas;
+    const partes = [];
+    if (!a.correo_configurado) partes.push("El correo no está configurado en el servidor.");
+    else if (!a.destinatarios.length) partes.push("Sin destinatarios: no se manda.");
+    else if (a.proximo) partes.push(`Próximo aviso: ${fecha(a.proximo)}.`);
+    if (a.ultimo_aviso) partes.push(`Último: ${fecha(a.ultimo_aviso)}.`);
+    if (a.ultima_carga) partes.push(`Última tarifa cargada desde PDF: ${fecha(a.ultima_carga)}.`);
+    $("#tf-aviso-meta").textContent = partes.join(" ");
+  }
+  async function cargarAviso() {
+    if (!esAdmin()) return;
+    try { pintarAviso(await api("/api/tarifario/aviso")); } catch (e) { fallo(e); }
+  }
+  $("#tf-f-aviso").onsubmit = async (e) => {
+    e.preventDefault();
+    errorEn("#tf-aviso-error", "");
+    try {
+      pintarAviso(await api("/api/tarifario/aviso", { method: "PUT",
+        json: { destinatarios: $("#tf-aviso-para").value, fechas: $("#tf-aviso-fechas").value } }));
+      avisar("Recordatorio de tarifas guardado.");
+    } catch (ex) { errorEn("#tf-aviso-error", ex.message); }
+  };
+  $("#tf-aviso-prueba").onclick = async () => {
+    errorEn("#tf-aviso-error", "");
+    const b = $("#tf-aviso-prueba"); b.disabled = true;
+    try {
+      // Primero guarda lo escrito: la prueba sale a los destinatarios guardados.
+      pintarAviso(await api("/api/tarifario/aviso", { method: "PUT",
+        json: { destinatarios: $("#tf-aviso-para").value, fechas: $("#tf-aviso-fechas").value } }));
+      const r = await api("/api/tarifario/aviso/prueba", { method: "POST" });
+      avisar(`Mail de prueba enviado a ${r.destinatarios.join(", ")}. Revisá la bandeja (y el spam).`);
+    } catch (ex) { errorEn("#tf-aviso-error", ex.message); }
+    finally { b.disabled = false; }
+  };
+
+  window.cargarTarifario = () => { cargarAviso(); return cargar(datos?.tarifa); };
 })();

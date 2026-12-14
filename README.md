@@ -363,3 +363,18 @@ Sin `DATABASE_URL` usa SQLite en `./datos/infomercado.db`.
   Un corredor con un formato muy distinto puede necesitar ajustes.
 - Si un mensaje no indica el destino (p. ej. "Ideas de precio" genéricas), queda vacío.
 - Las ofertas que el corredor tacha (`~texto~`) se consideran retiradas y se ignoran.
+
+## Tarifario
+
+Pantalla **Tarifario** (todos los usuarios la ven; los cambios, solo administradores):
+
+- **Cotizador de flete:** km (y toneladas, opcional) → flete por tonelada y total, en pesos y en
+  dólares (BNA divisa del tipo configurado para Mercado diario).
+- **Descuento (%)** sobre la tarifa en uso: lo aplican el cotizador, el flete de Mercado diario y el
+  neto de Estadísticas. Cargar la tarifa **sin** descuento y poner el % acá (no usar las columnas
+  "- 5%" de la planilla, o se descuenta dos veces).
+- **Cargar tarifa (PDF):** el PDF de la tarifa de referencia (enero y abril). Se lee la tabla
+  km → pesos (1 a 1.500 km), la fecha ("31 ENERO 2026" → «Catac Enero 26») y el valor de estadía.
+  Volver a subir la planilla de seguimiento no borra ni cambia las tarifas cargadas desde PDF.
+- **Recordatorio por mail:** destinatarios y fechas (por defecto 10/01 y 10/04). Sale a las 9 por el
+  relay de correo, una vez por fecha; si la app estuvo apagada ese día, sale dentro de la semana.

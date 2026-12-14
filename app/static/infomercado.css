@@ -663,3 +663,7 @@ pre.im-original {
   .tf-tabla th, .tf-tabla td { padding-left: 8px; padding-right: 8px; font-size: 13px; }
   .tf-tabla .tf-col-desc { display: none; }
 }
+.tf-montos { display: flex; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; }
+.tf-usd { font-size: 20px; color: var(--rv-verde); }
+.tf-total .tf-usd { font-size: 17px; }
+.tf-tc { margin-top: 6px; font-size: 12px; }

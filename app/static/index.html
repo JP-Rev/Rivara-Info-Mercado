@@ -195,6 +195,28 @@
             <button type="button" class="rv-btn rv-btn--secundario solo-admin oculto" id="tf-usar">Usar esta tarifa en Mercado diario</button>
           </form>
         </div>
+        <div class="tf-dos solo-admin oculto" id="tf-admin">
+          <form class="rv-card tf-ajuste" id="tf-f-pdf" novalidate>
+            <h3>Cargar tarifa (PDF)</h3>
+            <p class="rv-meta">El PDF de la tarifa de referencia <strong>sin descuento</strong>, el que sale en enero y en abril. Se carga como una tarifa más (ej. «Catac Enero 26»); si ya existe una con ese nombre, se reemplaza. El descuento se aplica desde esta pantalla.</p>
+            <div class="rv-campo"><label for="tf-pdf">Archivo PDF</label><input class="rv-input" type="file" id="tf-pdf" accept="application/pdf,.pdf"></div>
+            <label class="im-check"><input type="checkbox" id="tf-pdf-usar" checked> Usarla en Mercado diario</label>
+            <p class="rv-nota rv-nota--error oculto" id="tf-pdf-error" role="alert"></p>
+            <div><button type="submit" class="rv-btn rv-btn--primario" id="tf-pdf-subir"><span data-icono="carpeta" data-tamano="17"></span>Cargar tarifa</button></div>
+          </form>
+          <form class="rv-card tf-ajuste" id="tf-f-aviso" novalidate>
+            <h3>Recordatorio por mail</h3>
+            <p class="rv-meta">Un mail para acordarse de cargar la tarifa nueva. Sale a las 9 de cada fecha, por el relay de correo.</p>
+            <div class="rv-campo"><label for="tf-aviso-para">Destinatarios</label><input class="rv-input" id="tf-aviso-para" type="text" autocomplete="off" placeholder="nombre@empresa.com, otro@empresa.com"></div>
+            <div class="rv-campo"><label for="tf-aviso-fechas">Fechas (dd/mm)</label><input class="rv-input rv-num" id="tf-aviso-fechas" type="text" autocomplete="off" placeholder="10/01, 10/04"></div>
+            <p class="rv-meta rv-num" id="tf-aviso-meta"></p>
+            <p class="rv-nota rv-nota--error oculto" id="tf-aviso-error" role="alert"></p>
+            <div class="im-acciones">
+              <button type="button" class="rv-btn rv-btn--secundario" id="tf-aviso-prueba"><span data-icono="sobre" data-tamano="17"></span>Mandar prueba</button>
+              <button type="submit" class="rv-btn rv-btn--primario">Guardar</button>
+            </div>
+          </form>
+        </div>
         <div class="rv-card tf-tabla-card">
           <div class="tf-tabla-cab">
             <h3 id="tf-titulo">Tarifa</h3>

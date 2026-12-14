@@ -150,6 +150,8 @@ def test_tarifario_descuento_y_cotizador():
         assert mercado.tarifario(s)["filas"][99]["neto"] == 9500
         r = mercado.cotizar_flete(s, 100, toneladas=30)
         assert (r["pesos"], r["descuento"], r["neto"], r["total"], r["total_sin_descuento"]) == (10000, 500, 9500, 285000, 300000)
+        if r["tc"]:  # en dólares con el último BNA cargado
+            assert r["neto_usd"] == round(9500 / r["tc"]["valor"], 2) and r["total_usd"] == round(285000 / r["tc"]["valor"], 2)
         assert mercado.cotizar_flete(s, 100.7)["km_tabla"] == 100
         assert mercado.cotizar_flete(s, 50, "Vieja")["neto"] == 475
         fuera = mercado.cotizar_flete(s, 900)
@@ -162,3 +164,79 @@ def test_tarifario_descuento_y_cotizador():
             mercado.cotizar_flete(s, -1)
         mercado.cambiar_ajustes(s, descuento_pct=0)
         s.commit()
+
+
+def _pdf_tarifa(filas: int = 300) -> bytes:
+    """PDF mínimo con el formato de la tarifa de referencia: "km valor" en columnas."""
+    lineas = ["TARIFA DE REFERENCIA 31 ENERO 2026", "Valor de estadia: $187.847,96"]
+    for km in range(1, filas + 1):
+        v = f"{1000 + km * 10:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        k = f"{km:,}".replace(",", ".")
+        lineas.append(f"{k} {v}")
+    contenido = "BT /F1 8 Tf 10 TL 20 780 Td " + " ".join(f"({x}) Tj T*" for x in lineas) + " ET"
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 4000] /Contents 4 0 R "
+            "/Resources << /Font << /F1 5 0 R >> >> >>",
+            f"<< /Length {len(contenido)} >>\nstream\n{contenido}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, pos = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        pos.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += "".join(f"{p:010d} 00000 n \n" for p in pos).encode()
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
+    return out
+
+
+def test_tarifa_desde_pdf_y_la_planilla_no_la_borra():
+    from app import tarifas
+    with SessionLocal() as s:
+        mercado.importar_xlsx(s, _planilla(), "seguimiento.xlsx")
+        s.commit()
+        leido = tarifas.leer_pdf(_pdf_tarifa(1100))
+        assert leido["fecha"] == date(2026, 1, 31) and leido["estadia"] == 187847.96
+        assert len(leido["valores"]) == 1100 and leido["valores"][1050] == 11500.0
+        r = tarifas.importar_pdf(s, _pdf_tarifa(1100))
+        assert r["tarifa"] == "Catac Enero 26" and r["en_uso"] and r["km_max"] == 1100
+        assert mercado.ajustes(s)["tarifa"] == "Catac Enero 26"
+        assert mercado.cotizar_flete(s, 100)["pesos"] == 2000
+        # Volver a subir la planilla no borra ni cambia la tarifa del PDF
+        mercado.importar_xlsx(s, _planilla(), "seguimiento.xlsx")
+        s.commit()
+        aj = mercado.ajustes(s)
+        assert "Catac Enero 26" in aj["tarifas"] and "Nueva" in aj["tarifas"] and aj["tarifa"] == "Catac Enero 26"
+        assert tarifas.estadias(s)["Catac Enero 26"] == 187847.96
+        with pytest.raises(tarifas.TarifaError):
+            tarifas.leer_pdf(b"%PDF-1.4 basura")
+        mercado.cambiar_ajustes(s, tarifa="Nueva")
+        s.commit()
+
+
+def test_recordatorio_de_tarifas(monkeypatch):
+    from app import config, correo, tarifas
+    enviados = []
+    monkeypatch.setattr(config, "SMTP_HOST", "notificador")
+    monkeypatch.setattr(config, "MAIL_FROM", "avisos@example.com")
+    monkeypatch.setattr(correo, "enviar", lambda para, asunto, cuerpo: enviados.append((para, asunto)))
+    with SessionLocal() as s:
+        for k in ("tarifas_aviso_ultimo", "tarifas_aviso_destinatarios", "tarifas_aviso_fechas"):
+            mercado.guardar(s, k, None)
+        assert tarifas.fechas_aviso(s) == [(10, 1), (10, 4)]
+        assert not tarifas.revisar(s, datetime(2027, 1, 10, 10))  # sin destinatarios no manda
+        tarifas.cambiar_aviso(s, "Tarifas@Example.com", "10/04, 10/01")
+        assert tarifas.destinatarios(s) == ["tarifas@example.com"]
+        assert not tarifas.revisar(s, datetime(2027, 1, 9, 12))
+        assert not tarifas.revisar(s, datetime(2027, 1, 10, 8))       # antes de las 9
+        assert tarifas.revisar(s, datetime(2027, 1, 10, 9, 5))
+        assert not tarifas.revisar(s, datetime(2027, 1, 10, 15))      # una sola vez
+        assert tarifas.revisar(s, datetime(2027, 4, 12, 7))           # la app estuvo apagada el 10/04
+        assert not tarifas.revisar(s, datetime(2027, 5, 1, 10))       # pasada una semana, no
+        assert [a for _, a in enviados] == ["[Info Mercado] Actualizar la tarifa de fletes (10/01)",
+                                            "[Info Mercado] Actualizar la tarifa de fletes (10/04)"]
+        with pytest.raises(tarifas.TarifaError):
+            tarifas.cambiar_aviso(s, fechas="31/02")
+        with pytest.raises(tarifas.TarifaError):
+            tarifas.cambiar_aviso(s, destinatarios_txt="no-es-mail")
+        s.rollback()
