@@ -27,7 +27,7 @@
     $("#tf-borrar-otras").lastChild.textContent = `Borrar las otras ${otras} ${otras === 1 ? "tarifa" : "tarifas"} (queda «${d.en_uso}»)`;
 
     const desc = d.descuento_pct;
-    $("#tf-titulo").textContent = d.tarifa ? `${d.tarifa}${desc ? ` con ${pct(desc)} de descuento` : ""}` : "Tarifa";
+    $("#tf-titulo").textContent = d.tarifa ? `Tabla: ${d.tarifa}${desc ? ` con ${pct(desc)} de descuento` : ""}` : "Tabla de la tarifa";
     const paso = Number($("#tf-paso").value) || 10;
     // Siempre el km 1 y el último; en el medio, cada «paso» km.
     const filas = d.filas.filter((f, i) => f.km % paso === 0 || i === 0 || i === d.filas.length - 1);

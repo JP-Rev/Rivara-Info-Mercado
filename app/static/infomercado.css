@@ -669,3 +669,20 @@ pre.im-original {
 .tf-tc { margin-top: 6px; font-size: 12px; }
 .tf-borrar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
 .tf-borrar .rv-btn { color: var(--rv-bordo); }
+/* Desplegables de Tarifario (tabla y configuración) */
+.tf-desplegable { padding: 0; }
+.tf-desplegable > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 18px 22px; cursor: pointer; list-style: none; font-size: 17px; font-weight: 700; color: var(--rv-texto); }
+.tf-desplegable > summary::-webkit-details-marker { display: none; }
+.tf-desplegable > summary > span:first-child { display: inline-flex; align-items: center; gap: 8px; }
+.tf-flecha { transition: transform .15s; color: var(--rv-texto-3); }
+.tf-desplegable[open] .tf-flecha { transform: rotate(180deg); }
+.tf-desplegable-cuerpo { display: flex; flex-direction: column; gap: 12px; padding: 0 22px 22px; }
+.tf-config { gap: 0; }
+.tf-bloque { display: flex; flex-direction: column; gap: 12px; padding: 18px 0; border-top: 1px solid var(--rv-tint-borde); }
+.tf-bloque h4 { margin: 0; font-size: 15px; }
+.tf-bloque .rv-meta { margin: 0; }
+.tf-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.tf-peligro { color: var(--rv-bordo); }
+.tf-fila { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 640px) { .tf-fila { grid-template-columns: 1fr; } .tf-desplegable > summary { padding: 16px; } .tf-desplegable-cuerpo { padding: 0 16px 16px; } }
