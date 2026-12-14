@@ -686,3 +686,21 @@ pre.im-original {
 .tf-peligro { color: var(--rv-bordo); }
 .tf-fila { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }
 @media (max-width: 640px) { .tf-fila { grid-template-columns: 1fr; } .tf-desplegable > summary { padding: 16px; } .tf-desplegable-cuerpo { padding: 0 16px 16px; } }
+/* Mercado diario: filtro de destinos */
+.md-filtros > .md-dest-campo { position: relative; flex: 1 1 260px; max-width: 420px; }
+.md-dest-caja { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: 44px; padding: 4px 8px;
+  border: 1px solid var(--rv-tint-borde); border-radius: var(--rv-r-md); background: var(--rv-surface); cursor: text; }
+.md-dest-caja:focus-within { border-color: var(--rv-verde); box-shadow: 0 0 0 3px var(--rv-tint); }
+.md-dest-caja input { flex: 1 1 120px; min-width: 100px; border: 0; outline: 0; background: transparent; font: inherit; font-size: 15px; color: var(--rv-texto); padding: 5px 4px; }
+.md-dest-chips { display: contents; }
+.md-dest-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 10px; min-height: 0; font-size: 13px; font-weight: 600;
+  text-transform: none; letter-spacing: 0; background: var(--rv-tint); color: var(--rv-verde-osc); border-radius: var(--rv-r-pill); }
+.md-dest-chip button { border: 0; background: none; cursor: pointer; font-size: 16px; line-height: 1; padding: 0 4px; color: var(--rv-texto-3); }
+.md-dest-chip--sin { opacity: .55; text-decoration: line-through; }
+.md-dest-limpiar { border: 0; background: none; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; color: var(--rv-verde); padding: 2px 4px; }
+.md-sug { position: absolute; left: 0; right: 0; top: 100%; z-index: 30; margin: 4px 0 0; padding: 6px; list-style: none;
+  background: var(--rv-surface); border: 1px solid var(--rv-tint-borde); border-radius: var(--rv-r-md); box-shadow: var(--rv-sombra-alta); max-height: 320px; overflow: auto; }
+.md-sug li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 10px; border-radius: var(--rv-r-sm); cursor: pointer; font-weight: 600; }
+.md-sug li small { color: var(--rv-texto-3); font-weight: 500; white-space: nowrap; }
+.md-sug li:hover, .md-sug li.md-sug--activa { background: var(--rv-tint); }
+@media (max-width: 640px) { .md-filtros > .md-dest-campo { grid-column: 1 / -1; max-width: none; } }

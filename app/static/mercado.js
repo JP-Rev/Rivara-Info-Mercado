@@ -60,6 +60,90 @@
     return h;
   }
 
+  // ---- Filtro de destinos ----
+  // Elegidos como chips (se recuerdan en este navegador) o texto libre mientras se escribe.
+  // Sin tildes ni mayúsculas; cada palabra escrita puede ser el comienzo de una palabra del
+  // destino ("c casares", "9 jul", "bahia"), y también busca en la clave del parser.
+  const norm = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  let destElegidos = [];  // [{clave, destino}]
+  try { destElegidos = JSON.parse(localStorage.getItem("md-destinos") || "[]"); } catch { destElegidos = []; }
+  const guardarDest = () => { try { localStorage.setItem("md-destinos", JSON.stringify(destElegidos)); } catch { /* sin almacenamiento */ } };
+  let sugActiva = -1;
+
+  function coincide(f, q) {
+    const tq = norm(q).split(" ").filter(Boolean);
+    if (!tq.length) return true;
+    const nombre = norm(f.destino), clave = norm(f.clave), palabras = (nombre + " " + clave).split(" ");
+    const junto = nombre.replace(/ /g, ""), qjunto = tq.join("");
+    if (tq.every((t) => palabras.some((p) => p.startsWith(t)))) return true;
+    // Desde 3 letras, también en el medio ("casa" → Carlos Casares, "jul" → 9 de Julio)
+    return qjunto.length >= 3 && (junto.includes(qjunto) || clave.replace(/ /g, "").includes(qjunto));
+  }
+  const textoDest = () => $("#md-dest").value.trim();
+  function filtrarFilas(filas) {
+    const q = textoDest();
+    if (q) return filas.filter((f) => coincide(f, q));
+    if (destElegidos.length) { const cl = new Set(destElegidos.map((x) => x.clave)); return filas.filter((f) => cl.has(f.clave)); }
+    return filas;
+  }
+  function pintarChips() {
+    const hay = new Set((datos?.grupos || []).flatMap((g) => g.filas.map((f) => f.clave)));
+    $("#md-dest-chips").innerHTML = destElegidos.map((x) =>
+      `<span class="rv-chip md-dest-chip${datos && !hay.has(x.clave) ? " md-dest-chip--sin" : ""}" title="${datos && !hay.has(x.clave) ? "Sin precios este día" : ""}">${esc(x.destino)}<button type="button" data-quitar="${esc(x.clave)}" aria-label="Quitar ${esc(x.destino)}">×</button></span>`).join("")
+      + (destElegidos.length > 1 ? '<button type="button" class="md-dest-limpiar" data-limpiar>Limpiar</button>' : "");
+    $("#md-dest").placeholder = destElegidos.length ? "Sumar destino…" : "Todos · escribí para buscar";
+  }
+  function sugerencias() {
+    const q = textoDest(), lista = $("#md-dest-sug");
+    const elegidos = new Set(destElegidos.map((x) => x.clave));
+    const filas = (datos?.grupos || []).flatMap((g) => g.filas).filter((f) => !elegidos.has(f.clave) && coincide(f, q));
+    if (!q && document.activeElement !== $("#md-dest") || !filas.length) {
+      lista.classList.add("oculto"); lista.innerHTML = ""; $("#md-dest").setAttribute("aria-expanded", "false"); sugActiva = -1; return;
+    }
+    sugActiva = Math.min(sugActiva, filas.length - 1);
+    lista.innerHTML = filas.slice(0, 12).map((f, i) => `<li role="option" id="md-sug-${i}" data-clave="${esc(f.clave)}" data-destino="${esc(f.destino)}"
+      class="${i === sugActiva ? "md-sug--activa" : ""}" aria-selected="${i === sugActiva}"><span>${esc(f.destino)}</span><small class="rv-num">${
+      f.neto_productor != null ? pesos(f.neto_productor) + " neto" : f.precio != null ? pesos(f.precio) : ""}</small></li>`).join("");
+    lista.classList.remove("oculto"); $("#md-dest").setAttribute("aria-expanded", "true");
+    $("#md-dest").setAttribute("aria-activedescendant", sugActiva >= 0 ? `md-sug-${sugActiva}` : "");
+  }
+  function elegirDest(clave, destino) {
+    if (!destElegidos.some((x) => x.clave === clave)) destElegidos.push({ clave, destino });
+    guardarDest(); $("#md-dest").value = ""; sugActiva = -1;
+    pintarChips(); pintar(); sugerencias();
+  }
+  $("#md-dest").addEventListener("input", () => { sugActiva = -1; sugerencias(); pintar(); });
+  $("#md-dest").addEventListener("focus", sugerencias);
+  $("#md-dest").addEventListener("blur", () => setTimeout(() => { $("#md-dest-sug").classList.add("oculto"); $("#md-dest").setAttribute("aria-expanded", "false"); }, 150));
+  $("#md-dest").addEventListener("keydown", (e) => {
+    const items = $$("#md-dest-sug li");
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!items.length) return;
+      sugActiva = (sugActiva + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      sugerencias();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const li = items[sugActiva >= 0 ? sugActiva : 0];
+      if (li && !$("#md-dest-sug").classList.contains("oculto")) elegirDest(li.dataset.clave, li.dataset.destino);
+    } else if (e.key === "Escape") {
+      $("#md-dest").value = ""; sugerencias(); pintar();
+    } else if (e.key === "Backspace" && !$("#md-dest").value && destElegidos.length) {
+      destElegidos.pop(); guardarDest(); pintarChips(); pintar();
+    }
+  });
+  $("#md-dest-sug").addEventListener("mousedown", (e) => {
+    const li = e.target.closest("li");
+    if (li) { e.preventDefault(); elegirDest(li.dataset.clave, li.dataset.destino); }
+  });
+  $("#md-dest-chips").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    destElegidos = b.dataset.limpiar != null ? [] : destElegidos.filter((x) => x.clave !== b.dataset.quitar);
+    guardarDest(); pintarChips(); pintar();
+  };
+  $("#md-dest-caja").onclick = (e) => { if (e.target === e.currentTarget) $("#md-dest").focus(); };
+
   function pintar() {
     const d = datos;
     const a = d.ajustes;
@@ -71,12 +155,16 @@
       "USD dest.", `USD ${origen}`, "Vs. mejor",
     ];
     const cab = `<thead><tr>${columnas.map((c, i) => `<th${i ? ` class="md-num${i === 6 ? " md-neto-origen" : ""}"` : ""}>${c}</th>`).join("")}</tr></thead>`;
-    const cuerpo = d.grupos.map((g) => `<tbody>
-      <tr class="md-grupo"><th colspan="${columnas.length}">${esc(g.titulo)} <small>${g.filas.length}</small></th></tr>
-      ${g.filas.map((f) => filaHtml(f, columnas)).join("")}
+    const grupos = d.grupos.map((g) => ({ ...g, visibles: filtrarFilas(g.filas) })).filter((g) => g.visibles.length);
+    const total = d.grupos.reduce((n, g) => n + g.filas.length, 0), vistos = grupos.reduce((n, g) => n + g.visibles.length, 0);
+    const filtrando = vistos < total || !!textoDest() || destElegidos.length > 0;
+    const cuerpo = grupos.map((g) => `<tbody>
+      <tr class="md-grupo"><th colspan="${columnas.length}">${esc(g.titulo)} <small>${g.visibles.length < g.filas.length ? `${g.visibles.length} de ${g.filas.length}` : g.filas.length}</small></th></tr>
+      ${g.visibles.map((f) => filaHtml(f, columnas)).join("")}
     </tbody>`).join("");
-    tabla.innerHTML = d.grupos.length ? cab + cuerpo
-      : `<tbody><tr><td class="md-vacio">${d.grano ? "No hay precios de este grano." : "Todavía no hay cotizaciones."}</td></tr></tbody>`;
+    tabla.innerHTML = grupos.length ? cab + cuerpo
+      : `<tbody><tr><td class="md-vacio">${filtrando && total ? "Ningún destino con precios coincide con el filtro." : d.grano ? "No hay precios de este grano." : "Todavía no hay cotizaciones."}</td></tr></tbody>`;
+    pintarChips();
 
     // Tarjetas de arriba
     const todas = d.grupos.flatMap((g) => g.filas);
@@ -150,7 +238,7 @@
     pintar();
   }
 
-  $("#md-grano").onchange = () => { abiertos = new Set(); cargar(); };
+  $("#md-grano").onchange = () => { abiertos = new Set(); cargar(); };  // los destinos elegidos se mantienen
   $("#md-fecha").onchange = () => { abiertos = new Set(); cargar($("#md-fecha").value); };
   $("#md-disponible").onchange = () => cargar(datos?.fecha);
   $("#md-gl-desde").onchange = $("#md-gl-hasta").onchange = () => cargar(datos?.fecha);

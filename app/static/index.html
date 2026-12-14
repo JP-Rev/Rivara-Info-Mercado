@@ -149,6 +149,15 @@
         <div class="rv-card im-filtros md-filtros">
           <div class="rv-campo"><label for="md-grano">Grano</label><select class="rv-select" id="md-grano"></select></div>
           <div class="rv-campo"><label for="md-fecha">Fecha</label><input class="rv-input" type="date" id="md-fecha"></div>
+          <div class="rv-campo md-dest-campo">
+            <label for="md-dest">Destinos</label>
+            <div class="md-dest-caja" id="md-dest-caja">
+              <span class="md-dest-chips" id="md-dest-chips"></span>
+              <input id="md-dest" type="text" autocomplete="off" spellcheck="false" placeholder="Todos · escribí para buscar"
+                role="combobox" aria-expanded="false" aria-controls="md-dest-sug" aria-autocomplete="list">
+            </div>
+            <ul class="md-sug oculto" id="md-dest-sug" role="listbox"></ul>
+          </div>
           <div class="rv-campo md-gluten oculto"><label for="md-gl-desde">Gluten desde</label><select class="rv-select rv-num" id="md-gl-desde"><option value="">Todos</option></select></div>
           <div class="rv-campo md-gluten oculto"><label for="md-gl-hasta">Gluten hasta</label><select class="rv-select rv-num" id="md-gl-hasta"><option value="">Todos</option></select></div>
           <div class="md-checks">
