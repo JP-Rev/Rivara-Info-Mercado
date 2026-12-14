@@ -1012,7 +1012,7 @@ function pintarDolar(dl) {
   if (!dl) return;
   $("#c-dolar").textContent = dl.venta != null ? "$ " + num2(dl.venta) : "–";
   const hora = dl.leido_en ? dl.leido_en.slice(11, 16) : "";
-  $("#c-dolar-meta").textContent = dl.venta != null ? `Dólar BNA · ${diaMes(dl.fecha)}${hora ? " " + hora : ""}` : "Dólar BNA";
+  $("#c-dolar-meta").textContent = dl.venta != null ? `Dólar BNA vendedor · ${diaMes(dl.fecha)}${hora ? " " + hora : ""}` : "Dólar BNA";
   $("#c-dolar-caja").title = dl.venta != null
     ? `Dólar BNA divisa venta del ${diaMes(dl.fecha)}, leído ${fechaHora(dl.leido_en)}.` + (dl.es_de_hoy ? "" : " Todavía no se publicó el de hoy (se consulta desde las 14 h).") + (dl.error ? ` Último error: ${dl.error}` : "")
     : "Todavía no se leyó el dólar del BNA.";
