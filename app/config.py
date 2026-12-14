@@ -35,10 +35,11 @@ EVOLUTION_URL_PUBLICA = os.getenv("EVOLUTION_URL_PUBLICA", "").rstrip("/")
 MONITOR_INTERVALO_SEG = max(60, int(os.getenv("MONITOR_INTERVALO_SEG", "3600")))
 MONITOR_HORA_DESDE = int(os.getenv("MONITOR_HORA_DESDE", "0"))    # 00:00
 MONITOR_HORA_HASTA = int(os.getenv("MONITOR_HORA_HASTA", "24"))  # 24:00 = todo el día
-# Si un control falla, se repite a los pocos minutos para confirmar antes de
-# avisar: así un corte de segundos no manda mail y uno real no espera una hora.
-MONITOR_REINTENTO_SEG = max(30, int(os.getenv("MONITOR_REINTENTO_SEG", "300")))
-MONITOR_FALLOS_PARA_AVISAR = max(1, int(os.getenv("MONITOR_FALLOS_PARA_AVISAR", "2")))
+# Si un control falla, se repite cada 10 minutos y se avisa al tercer fallo
+# seguido (~20 min caído): WhatsApp corta y Evolution se reconecta solo varias
+# veces por día; esos cortes cortos no mandan mail y uno real no espera una hora.
+MONITOR_REINTENTO_SEG = max(30, int(os.getenv("MONITOR_REINTENTO_SEG", "600")))
+MONITOR_FALLOS_PARA_AVISAR = max(1, int(os.getenv("MONITOR_FALLOS_PARA_AVISAR", "3")))
 # Sesión "colgada": Evolution dice conectado pero no entra ningún mensaje.
 # De lunes a viernes, si pasan MONITOR_SILENCIO_HORAS sin mensajes (contando
 # desde MONITOR_SILENCIO_DESDE, para no sumar la noche ni el fin de semana),

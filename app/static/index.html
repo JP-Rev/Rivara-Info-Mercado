@@ -358,7 +358,7 @@
 
         <form class="rv-card im-form" id="f-cfg">
           <h3>Avisos por mail</h3>
-          <p class="rv-meta">La conexión se controla <strong>una vez por hora, de 5 a 21 h</strong>. Si se cae, se confirma a los 5 minutos y se manda un mail; otro <strong>cuando vuelve</strong>. Además, un informe periódico con el estado, esté conectado o no.</p>
+          <p class="rv-meta">La conexión se controla <strong>una vez por hora, todo el día</strong>. Si se cae, se confirma cada 10 minutos y, si sigue caída unos 20 minutos, se manda un mail; otro <strong>cuando vuelve</strong>. Además, un informe periódico con el estado, esté conectado o no.</p>
           <p class="rv-nota rv-nota--error oculto" id="cfg-sin-correo">El envío de correo no está configurado en el servidor: faltan <code>SMTP_HOST</code> y <code>MAIL_FROM</code> en el <code>.env</code> de la app.</p>
           <div class="im-form-fila">
             <div class="rv-campo im-cfg-ancho"><label for="cfg-para">Destinatarios</label><input class="rv-input" id="cfg-para" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="nombre@rivara.com.ar"><span class="im-ayuda">Separados por coma. Hasta 10.</span></div>

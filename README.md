@@ -274,8 +274,8 @@ arrancar consulta una vez para tener un valor a la vista.
 ## Aviso por mail si se cae WhatsApp
 
 La app consulta una vez por hora, las 24 h, el estado de la instancia
-en Evolution API (`/instance/connectionState`). Si un control falla lo repite a
-los 5 minutos, y si vuelve a fallar manda
+en Evolution API (`/instance/connectionState`). Si un control falla lo repite
+cada 10 minutos, y al tercer fallo seguido (unos 20 minutos caído) manda
 **«WhatsApp desconectado»** con los pasos para volver a vincular el teléfono;
 cuando vuelve, **«WhatsApp reconectado»**. Además manda un **informe periódico**
 (cada 15 días por defecto) con el estado, esté conectado o no: confirma que el
@@ -302,7 +302,9 @@ un aviso falso. Ajustes: `MONITOR_SILENCIO_HORAS` (3; 0 lo apaga) y
   `EVOLUTION_INSTANCIA`, `EVOLUTION_URL_PUBLICA`, `SMTP_HOST`, `SMTP_PORT`,
   `MAIL_FROM`; ajustes finos: `MONITOR_INTERVALO_SEG` (3600),
   `MONITOR_HORA_DESDE` (0), `MONITOR_HORA_HASTA` (24) para acotarlo a una franja,
-  `MONITOR_REINTENTO_SEG` (300), `MONITOR_FALLOS_PARA_AVISAR` (2).
+  `MONITOR_REINTENTO_SEG` (600), `MONITOR_FALLOS_PARA_AVISAR` (3).
+  Los cortes de pocos minutos (WhatsApp corta y Evolution se reconecta solo)
+  son normales y no avisan.
 
 ## Backups
 

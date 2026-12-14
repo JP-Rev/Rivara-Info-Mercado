@@ -1,7 +1,7 @@
 """Control de la conexión de WhatsApp en Evolution API, con avisos por mail.
 
 - Consulta el estado de la instancia una vez por hora, todo el día (MONITOR_HORA_DESDE/HASTA lo acotan).
-- Si falla, repite a los 5 minutos; con MONITOR_FALLOS_PARA_AVISAR fallos
+- Si falla, repite cada 10 minutos; con MONITOR_FALLOS_PARA_AVISAR fallos
   seguidos manda "WhatsApp desconectado". Cuando vuelve, manda "WhatsApp reconectado".
 - Si dice conectado pero no entra ningún mensaje en MONITOR_SILENCIO_HORAS
   (días hábiles), manda "no entran mensajes": la sesión quedó colgada y se
