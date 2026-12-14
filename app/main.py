@@ -609,6 +609,21 @@ class MercadoCambio(BaseModel):
     tc: str | None = None
     origen: str | None = None
     tarifa: str | None = None
+    descuento_pct: float | None = None
+
+
+@app.get("/api/tarifario", dependencies=[usuario_requerido])
+def ver_tarifario(tarifa: str | None = None, s: Session = Depends(get_session)):
+    return mercado.tarifario(s, tarifa)
+
+
+@app.get("/api/tarifario/cotizar", dependencies=[usuario_requerido])
+def cotizar_tarifa(km: float, tarifa: str | None = None, toneladas: float | None = None,
+                   s: Session = Depends(get_session)):
+    try:
+        return mercado.cotizar_flete(s, km, tarifa, toneladas)
+    except mercado.ReferenciaError as e:
+        raise HTTPException(422, str(e)) from None
 
 
 @app.get("/api/mercado-diario/referencias", dependencies=[admin_requerido])

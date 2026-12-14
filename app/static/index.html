@@ -31,6 +31,9 @@
       <button type="button" class="rv-nav-item" data-vista="mercado">
         <span data-icono="balanza" data-tamano="21"></span><span class="pt-nav-label">Mercado diario</span>
       </button>
+      <button type="button" class="rv-nav-item" data-vista="tarifario">
+        <span data-icono="camion" data-tamano="21"></span><span class="pt-nav-label">Tarifario</span>
+      </button>
       <button type="button" class="rv-nav-item" data-vista="estadisticas">
         <span data-icono="tendencia" data-tamano="21"></span><span class="pt-nav-label">Estadísticas</span>
       </button>
@@ -163,6 +166,45 @@
           <table class="rv-tabla md-tabla" id="md-tabla"></table>
         </div>
         <p class="rv-meta md-nota" id="md-nota"></p>
+      </section>
+
+      <!-- TARIFARIO -->
+      <section class="pt-columna oculto" data-seccion="tarifario">
+        <div class="pt-titulo"><h2>Tarifario</h2></div>
+        <div class="tf-dos">
+          <form class="rv-card tf-cotizador" id="tf-f-cot" novalidate>
+            <h3>Cotizador de flete</h3>
+            <div class="tf-cot-campos">
+              <div class="rv-campo"><label for="tf-km">Kilómetros</label><input class="rv-input rv-num tf-km" id="tf-km" type="number" inputmode="decimal" min="0" max="10000" step="1" placeholder="Ej. 230" autocomplete="off"></div>
+              <div class="rv-campo"><label for="tf-tn">Toneladas <small>(opcional)</small></label><input class="rv-input rv-num" id="tf-tn" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Ej. 30" autocomplete="off"></div>
+            </div>
+            <div class="tf-resultado" id="tf-resultado" aria-live="polite">
+              <span class="rv-meta">Escribí los kilómetros para ver el flete.</span>
+            </div>
+          </form>
+          <form class="rv-card tf-ajuste" id="tf-f-desc" novalidate>
+            <h3>Tarifa y descuento</h3>
+            <div class="rv-campo"><label for="tf-tarifa">Tarifa</label><select class="rv-select" id="tf-tarifa"></select></div>
+            <p class="rv-meta" id="tf-en-uso"></p>
+            <div class="tf-desc-fila">
+              <div class="rv-campo"><label for="tf-desc">Descuento (%)</label><input class="rv-input rv-num" id="tf-desc" type="number" inputmode="decimal" min="0" max="50" step="0.5"></div>
+              <button type="submit" class="rv-btn rv-btn--primario solo-admin oculto" id="tf-guardar">Guardar</button>
+            </div>
+            <p class="rv-meta">El descuento se aplica a la tarifa en uso: lo toman el cotizador, el flete de Mercado diario y el neto de Estadísticas.</p>
+            <p class="rv-nota rv-nota--error oculto" id="tf-error" role="alert"></p>
+            <button type="button" class="rv-btn rv-btn--secundario solo-admin oculto" id="tf-usar">Usar esta tarifa en Mercado diario</button>
+          </form>
+        </div>
+        <div class="rv-card tf-tabla-card">
+          <div class="tf-tabla-cab">
+            <h3 id="tf-titulo">Tarifa</h3>
+            <div class="tf-tabla-ctrl">
+              <div class="rv-campo"><label for="tf-paso">Mostrar</label><select class="rv-select" id="tf-paso"><option value="1">Cada 1 km</option><option value="5">Cada 5 km</option><option value="10" selected>Cada 10 km</option><option value="50">Cada 50 km</option><option value="100">Cada 100 km</option></select></div>
+            </div>
+          </div>
+          <div class="tf-caja"><table class="rv-tabla tf-tabla" id="tf-tabla"></table></div>
+          <p class="rv-meta" id="tf-nota"></p>
+        </div>
       </section>
 
       <!-- ESTADÍSTICAS -->
@@ -524,6 +566,7 @@ function mostrar(vista) {
   if (vista === "informativos") cargarInformativos();
   if (vista === "estadisticas") cargarEstadisticas();
   if (vista === "mercado") cargarMercado();
+  if (vista === "tarifario") cargarTarifario();
   if (vista === "fuentes") { cargarFuentes(); cargarCorredores(); }
   if (vista === "usuarios") cargarUsuarios();
   if (vista === "configuracion") cargarConfiguracion();
@@ -1280,5 +1323,6 @@ document.querySelectorAll(".im-filtros").forEach((caja) => {
 </script>
 <script src="/static/estadisticas.js"></script>
 <script src="/static/mercado.js"></script>
+<script src="/static/tarifario.js"></script>
 </body>
 </html>

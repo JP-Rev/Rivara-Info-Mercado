@@ -129,3 +129,36 @@ def test_filtro_de_gluten_solo_en_trigo():
             ["gluten", "camara", "art12", "art12", "otras", "otras"]
         assert precios(gluten_hasta=22, sin_gluten=False) == {}
         assert precios(gluten_desde=26, gluten_hasta=24, sin_gluten=False) == {"Navarro": 320000, "Lobos": 310000}
+
+
+def test_tarifario_descuento_y_cotizador():
+    with SessionLocal() as s:
+        mercado.importar_xlsx(s, _planilla(), "seguimiento.xlsx")
+        mercado.cambiar_ajustes(s, tarifa="Nueva", descuento_pct=0)
+        s.commit()
+        t = mercado.tarifario(s)
+        assert t["tarifa"] == "Nueva" and t["en_uso"] == "Nueva" and t["km_max"] == 400
+        assert t["filas"][99] == {"km": 100, "pesos": 10000.0, "neto": 10000.0}
+        assert mercado.tarifario(s, "Vieja")["filas"][0]["pesos"] == 10.0
+        assert mercado.tarifario(s, "no existe")["tarifa"] == "Nueva"
+
+        r = mercado.cotizar_flete(s, 100)
+        assert r["pesos"] == r["neto"] == 10000 and r["descuento"] == 0 and "total" not in r
+
+        mercado.cambiar_ajustes(s, descuento_pct=5)
+        s.commit()
+        assert mercado.tarifario(s)["filas"][99]["neto"] == 9500
+        r = mercado.cotizar_flete(s, 100, toneladas=30)
+        assert (r["pesos"], r["descuento"], r["neto"], r["total"], r["total_sin_descuento"]) == (10000, 500, 9500, 285000, 300000)
+        assert mercado.cotizar_flete(s, 100.7)["km_tabla"] == 100
+        assert mercado.cotizar_flete(s, 50, "Vieja")["neto"] == 475
+        fuera = mercado.cotizar_flete(s, 900)
+        assert fuera["fuera_de_tabla"] and fuera["pesos"] == 40000
+        # El flete de Mercado diario también lleva el descuento
+        assert mercado._Flete(s, "Nueva")(100) == 9500
+        with pytest.raises(mercado.ReferenciaError):
+            mercado.cambiar_ajustes(s, descuento_pct=60)
+        with pytest.raises(mercado.ReferenciaError):
+            mercado.cotizar_flete(s, -1)
+        mercado.cambiar_ajustes(s, descuento_pct=0)
+        s.commit()

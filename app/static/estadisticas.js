@@ -194,7 +194,7 @@
     linea($("#est-loc"), L.series, d.moneda, d.agrupado, { tip: $("#est-loc-tip"), vacio, nombre: met.nombre,
       contar: (n) => `${n} ${n === 1 ? "día" : "días"}` });
     // Los chips de arriba ya nombran cada color: no hace falta otra leyenda.
-    const cuenta = { neto: `mejor precio del día menos el flete desde ${L.origen} (tarifa «${L.tarifa || "sin cargar"}»)`,
+    const cuenta = { neto: `mejor precio del día menos el flete desde ${L.origen} (tarifa «${L.tarifa || "sin cargar"}»${L.descuento_pct ? ` menos ${num(L.descuento_pct, 2)} %` : ""})`,
       precio: "mejor precio del día en la localidad",
       neto_productor: `mejor precio del día menos el flete desde ${L.origen} y la comisión (${num(L.comision_pct, 2)} %)` }[L.metrica];
     $("#est-loc-nota").textContent = `Como en Mercado diario: ${cuenta}, solo entrega disponible; los precios en dólares se pasan a pesos con el BNA del día. La línea es la mediana de cada ${porQue}.`;

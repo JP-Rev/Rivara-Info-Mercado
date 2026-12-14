@@ -103,7 +103,7 @@
       if (d.gluten.desde != null || d.gluten.hasta != null) gl += `Gluten ${d.gluten.desde ?? "–"} a ${d.gluten.hasta ?? "–"}. `;
       if (fuera.length) gl += `Sin ${fuera.join(", ")}. `;
     }
-    $("#md-nota").textContent = gl + `Mejor precio del día por destino, en pesos (los de dólares, con el dólar BNA del día). Flete con la tarifa «${a.tarifa || "sin cargar"}» según los km desde ${a.origen}. Neto productor = precio − flete − comisión. Tocá un destino para ver los precios de cada corredor.`;
+    $("#md-nota").textContent = gl + `Mejor precio del día por destino, en pesos (los de dólares, con el dólar BNA del día). Flete con la tarifa «${a.tarifa || "sin cargar"}»${a.descuento_pct ? ` menos ${num(a.descuento_pct, 2)} %` : ""} según los km desde ${a.origen}. Neto productor = precio − flete − comisión. Tocá un destino para ver los precios de cada corredor.`;
 
     const i = d.fechas.indexOf(d.fecha);
     $("#md-ant").disabled = i < 0 || i >= d.fechas.length - 1;

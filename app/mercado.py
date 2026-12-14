@@ -43,6 +43,7 @@ def ajustes(s: Session) -> dict:
         comision = 2.0
     tc = leer(s, "mercado_tc", "compra")
     return {
+        "descuento_pct": descuento_pct(s),
         "comision_pct": comision,
         "tc": tc if tc in ("compra", "venta") else "compra",
         "origen": leer(s, "mercado_origen", "Alberti"),
@@ -53,7 +54,20 @@ def ajustes(s: Session) -> dict:
     }
 
 
-def cambiar_ajustes(s: Session, comision_pct=None, tc=None, origen=None, tarifa=None) -> None:
+def descuento_pct(s: Session) -> float:
+    """Descuento sobre el tarifario (ej. 5 → se paga el 95 % de la tarifa)."""
+    try:
+        return float((leer(s, "mercado_tarifa_descuento_pct", "0") or "0").replace(",", "."))
+    except ValueError:
+        return 0.0
+
+
+def cambiar_ajustes(s: Session, comision_pct=None, tc=None, origen=None, tarifa=None,
+                    descuento_pct=None) -> None:
+    if descuento_pct is not None:
+        if not 0 <= descuento_pct <= 50:
+            raise ReferenciaError("El descuento del tarifario va de 0 a 50 %.")
+        guardar(s, "mercado_tarifa_descuento_pct", round(descuento_pct, 2))
     if comision_pct is not None:
         if not 0 <= comision_pct <= 20:
             raise ReferenciaError("La comisión va de 0 a 20 %.")
@@ -307,8 +321,15 @@ def _tc(s: Session, d: date, tipo: str) -> tuple[date, float] | None:
 
 
 class _Flete:
-    def __init__(self, s: Session, nombre: str | None):
-        self.t = {km: float(p) for km, p in s.execute(select(Tarifa.km, Tarifa.pesos).where(Tarifa.nombre == nombre))}
+    """Pesos por tonelada para unos km, con el descuento del tarifario aplicado.
+
+    Si los km no están en la tabla toma el tramo anterior; pasado el máximo, el último.
+    """
+
+    def __init__(self, s: Session, nombre: str | None, descuento: float | None = None):
+        desc = descuento_pct(s) if descuento is None else descuento
+        f = 1 - desc / 100
+        self.t = {km: float(p) * f for km, p in s.execute(select(Tarifa.km, Tarifa.pesos).where(Tarifa.nombre == nombre))}
         self.maximo = max(self.t) if self.t else None
 
     def __call__(self, km: int | None) -> float | None:
@@ -320,6 +341,44 @@ class _Flete:
             return self.t[km]
         menores = [k for k in self.t if k <= km]
         return self.t[max(menores)] if menores else self.t[min(self.t)]
+
+
+def tarifario(s: Session, nombre: str | None = None) -> dict:
+    """La tabla de una tarifa (por defecto, la que usa Mercado diario), con y sin descuento."""
+    aj = ajustes(s)
+    nombre = nombre if nombre in aj["tarifas"] else aj["tarifa"]
+    desc = aj["descuento_pct"]
+    filas = [{"km": km, "pesos": round(float(p), 2), "neto": round(float(p) * (1 - desc / 100), 2)}
+             for km, p in s.execute(select(Tarifa.km, Tarifa.pesos).where(Tarifa.nombre == nombre).order_by(Tarifa.km))]
+    return {"tarifas": aj["tarifas"], "tarifa": nombre, "en_uso": aj["tarifa"], "descuento_pct": desc,
+            "km_max": filas[-1]["km"] if filas else None, "filas": filas}
+
+
+def cotizar_flete(s: Session, km: float, nombre: str | None = None, toneladas: float | None = None) -> dict:
+    """Flete por tonelada (y total, si se pasan toneladas) para unos km."""
+    if km is None or km < 0 or km > 10000:
+        raise ReferenciaError("Los km van de 0 a 10.000.")
+    if toneladas is not None and not 0 < toneladas <= 100000:
+        raise ReferenciaError("Las toneladas tienen que ser más de 0.")
+    aj = ajustes(s)
+    nombre = nombre if nombre in aj["tarifas"] else aj["tarifa"]
+    base = _Flete(s, nombre, descuento=0)
+    if not base.t:
+        raise ReferenciaError("No hay tarifario cargado: se sube con la planilla en Configuración → Mercado diario.")
+    km_tabla = int(km)
+    if km_tabla not in base.t:
+        menores = [k for k in base.t if k <= km_tabla]
+        km_tabla = max(menores) if menores else min(base.t)
+    pesos = base(int(km))
+    desc = aj["descuento_pct"]
+    neto = pesos * (1 - desc / 100)
+    res = {"tarifa": nombre, "km": km, "km_tabla": km_tabla if km > 0 else 0, "fuera_de_tabla": km > base.maximo,
+           "km_max": base.maximo, "descuento_pct": desc, "pesos": round(pesos, 2),
+           "descuento": round(pesos - neto, 2), "neto": round(neto, 2), "toneladas": toneladas}
+    if toneladas:
+        res["total"] = round(neto * toneladas, 2)
+        res["total_sin_descuento"] = round(pesos * toneladas, 2)
+    return res
 
 
 def _sin_extremos(ofertas: list[dict]) -> list[dict]:
@@ -499,7 +558,7 @@ def calcular(s: Session, grano: str | None = None, fecha: date | None = None, so
         "tc": {"tipo": aj["tc"], "valor": valor_tc, "fecha": tc[0].isoformat()} if tc else None,
         "grupos": grupos, "mejor_neto": mejor_neto,
         "sin_referencia": sorted({f["destino"] for f in filas if f["tipo"] == "sin_referencia"}),
-        "tarifa": aj["tarifa"],
+        "tarifa": aj["tarifa"], "descuento_pct": aj["descuento_pct"],
         # Para los desplegables de gluten: lo que existe en el período de la pantalla.
         "glutenes": glutenes(s, grano, fechas[-1]) if grano == "Trigo" else [],
         "condiciones": [{"clave": c, "nombre": CONDICIONES[c]} for c in condiciones(s, grano, fechas[-1])]

@@ -630,3 +630,36 @@ pre.im-original {
   .md-tabla tr.md-detalle td { padding: 10px 16px; }
   .md-tabla td.md-vacio { display: block; }
 }
+
+/* ---- Tarifario ---- */
+.tf-dos { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.tf-cotizador, .tf-ajuste { display: flex; flex-direction: column; gap: 14px; }
+.tf-cotizador h3, .tf-ajuste h3, .tf-tabla-cab h3 { margin: 0; }
+.tf-cot-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tf-km { font-size: 20px; font-weight: 700; }
+.tf-resultado { display: flex; flex-direction: column; gap: 4px; min-height: 92px; padding: 14px 16px;
+  border-radius: 14px; background: var(--rv-tint); }
+.tf-resultado small, .tf-total small { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--rv-texto-3); }
+.tf-grande { font-size: 32px; line-height: 1.15; }
+.tf-total { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--rv-tint-borde); }
+.tf-total strong { font-size: 22px; }
+.tf-resultado .rv-nota { margin: 6px 0 0; }
+.tf-desc-fila { display: flex; align-items: flex-end; gap: 10px; }
+.tf-desc-fila .rv-campo { flex: 0 1 160px; }
+.tf-ajuste .rv-meta { margin: 0; }
+.tf-tabla-card { display: flex; flex-direction: column; gap: 12px; }
+.tf-tabla-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tf-tabla-ctrl .rv-campo { min-width: 160px; }
+.tf-caja { max-height: 520px; overflow: auto; }
+.tf-tabla thead th { position: sticky; top: 0; z-index: 1; background: var(--rv-surface); }
+.tf-menos { color: var(--rv-texto-3); }
+.tf-tabla td, .tf-resultado .rv-num { white-space: nowrap; }
+.tf-resultado .rv-meta.rv-num { white-space: normal; }
+@media (max-width: 860px) { .tf-dos { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .tf-cot-campos { grid-template-columns: 1fr 1fr; }
+  .tf-grande { font-size: 28px; }
+  .tf-caja { max-height: 60vh; }
+  .tf-tabla th, .tf-tabla td { padding-left: 8px; padding-right: 8px; font-size: 13px; }
+  .tf-tabla .tf-col-desc { display: none; }
+}

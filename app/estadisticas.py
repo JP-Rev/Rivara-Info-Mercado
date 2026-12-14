@@ -235,7 +235,7 @@ def localidades(s: Session, grano: str, moneda: str, desde: datetime | None, hoy
             {"t": k, "v": round(statistics.median(vs), 2), "n": len(vs)} for k, vs in sorted(cubos.items())]})
 
     return {"metrica": metrica, "metricas": nombres_metricas, "origen": aj["origen"], "tarifa": aj["tarifa"],
-            "comision_pct": aj["comision_pct"], "tiene_referencias": bool(refs and flete.t),
+            "descuento_pct": aj["descuento_pct"], "comision_pct": aj["comision_pct"], "tiene_referencias": bool(refs and flete.t),
             "elegidas": [nombre_de[c] for c in elegidas_claves], "disponibles": disponibles, "series": series}
 
 

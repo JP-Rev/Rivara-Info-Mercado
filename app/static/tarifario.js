@@ -1,0 +1,99 @@
+// Tarifario: tabla de la tarifa de flete, descuento y cotizador por km.
+// Usa $, $$, esc, api, avisar, fallo, num y num2 de index.html.
+(() => {
+  let datos = null;
+  let cotTurno = 0, espera = null;
+
+  const pesos = (v) => (v == null ? "–" : `$ ${num2(v)}`);
+  const pct = (v) => `${num(v, 2)} %`;
+  const esAdmin = () => !!(yo && yo.es_admin);
+
+  function pintar() {
+    const d = datos;
+    $("#tf-tarifa").innerHTML = d.tarifas.length
+      ? d.tarifas.map((t) => `<option value="${esc(t)}"${t === d.tarifa ? " selected" : ""}>${esc(t)}${t === d.en_uso ? " · en uso" : ""}</option>`).join("")
+      : "<option value=''>Sin tarifas cargadas</option>";
+    $("#tf-tarifa").disabled = !d.tarifas.length;
+    if (document.activeElement !== $("#tf-desc")) $("#tf-desc").value = d.descuento_pct;
+    $("#tf-desc").disabled = !esAdmin();
+    const enUso = d.tarifa === d.en_uso;
+    $("#tf-en-uso").textContent = !d.tarifas.length
+      ? "Todavía no hay tarifario: un administrador lo carga subiendo la planilla en Configuración → Mercado diario."
+      : enUso ? "Es la tarifa que usa Mercado diario." : `Mercado diario usa «${d.en_uso || "ninguna"}». Esta se puede consultar y cotizar.`;
+    $("#tf-usar").classList.toggle("oculto", !esAdmin() || enUso || !d.tarifas.length);
+
+    const desc = d.descuento_pct;
+    $("#tf-titulo").textContent = d.tarifa ? `${d.tarifa}${desc ? ` con ${pct(desc)} de descuento` : ""}` : "Tarifa";
+    const paso = Number($("#tf-paso").value) || 10;
+    // Siempre el km 1 y el último; en el medio, cada «paso» km.
+    const filas = d.filas.filter((f, i) => f.km % paso === 0 || i === 0 || i === d.filas.length - 1);
+    const conDesc = desc > 0;
+    $("#tf-tabla").innerHTML = `<thead><tr><th class="rv-num">Km</th><th class="rv-num">Tarifa ($/t)</th>${conDesc
+      ? `<th class="rv-num tf-col-desc">Descuento ${pct(desc)}</th><th class="rv-num">Con descuento ($/t)</th>` : ""}</tr></thead><tbody>` +
+      filas.map((f) => `<tr><td class="rv-num">${num(f.km)}</td><td class="rv-num">${pesos(f.pesos)}</td>${conDesc
+        ? `<td class="rv-num tf-menos tf-col-desc">− ${pesos(f.pesos - f.neto)}</td><td class="rv-num"><strong>${pesos(f.neto)}</strong></td>` : ""}</tr>`).join("") +
+      "</tbody>";
+    $("#tf-nota").textContent = d.filas.length
+      ? `Pesos por tonelada según los km desde el origen. La tabla llega hasta ${num(d.km_max)} km; si los km no están, se toma el tramo anterior (como la planilla).`
+      : "";
+  }
+
+  async function cargar(tarifa) {
+    const p = new URLSearchParams();
+    if (tarifa) p.set("tarifa", tarifa);
+    try { datos = await api("/api/tarifario?" + p); } catch (e) { return fallo(e); }
+    pintar();
+    cotizar();
+  }
+
+  async function cotizar() {
+    const km = $("#tf-km").value.trim(), tn = $("#tf-tn").value.trim();
+    const caja = $("#tf-resultado");
+    if (km === "") { caja.innerHTML = '<span class="rv-meta">Escribí los kilómetros para ver el flete.</span>'; return; }
+    const p = new URLSearchParams({ km });
+    if (datos?.tarifa) p.set("tarifa", datos.tarifa);
+    if (tn && Number(tn) > 0) p.set("toneladas", tn);
+    const mio = ++cotTurno;
+    let r;
+    try { r = await api("/api/tarifario/cotizar?" + p); }
+    catch (e) { if (mio === cotTurno) caja.innerHTML = `<span class="rv-nota rv-nota--error">${esc(e.message)}</span>`; return; }
+    if (mio !== cotTurno) return;
+    const tramo = r.km_tabla !== Math.trunc(r.km) && r.km > 0 ? ` (tramo de ${num(r.km_tabla)} km)` : "";
+    const det = [`Tarifa${tramo}: ${pesos(r.pesos)} /t`];
+    if (r.descuento_pct) det.push(`Descuento ${pct(r.descuento_pct)}: − ${pesos(r.descuento)} /t`);
+    caja.innerHTML = `
+      <small>Flete por tonelada · ${num(r.km, 1)} km</small>
+      <strong class="rv-num tf-grande">${pesos(r.neto)}</strong>
+      <span class="rv-meta rv-num">${det.join(" · ")}</span>
+      ${r.total != null ? `<div class="tf-total"><small>Total ${num(r.toneladas, 2)} t</small><strong class="rv-num">${pesos(r.total)}</strong>${
+        r.descuento_pct ? `<span class="rv-meta rv-num">sin descuento ${pesos(r.total_sin_descuento)}</span>` : ""}</div>` : ""}
+      ${r.fuera_de_tabla ? `<p class="rv-nota rv-nota--error">Pasa el máximo de la tabla (${num(r.km_max)} km): se usa el último valor.</p>` : ""}`;
+  }
+  const cotizarPronto = () => { clearTimeout(espera); espera = setTimeout(cotizar, 250); };
+
+  $("#tf-km").addEventListener("input", cotizarPronto);
+  $("#tf-tn").addEventListener("input", cotizarPronto);
+  $("#tf-f-cot").onsubmit = (e) => { e.preventDefault(); cotizar(); };
+  $("#tf-tarifa").onchange = () => cargar($("#tf-tarifa").value);
+  $("#tf-paso").onchange = () => datos && pintar();
+
+  $("#tf-f-desc").onsubmit = async (e) => {
+    e.preventDefault();
+    $("#tf-error").classList.add("oculto");
+    const v = Number(String($("#tf-desc").value).replace(",", "."));
+    try {
+      await api("/api/mercado-diario/referencias", { method: "PUT", json: { descuento_pct: v } });
+      avisar(`Descuento del tarifario: ${pct(v)}.`);
+      cargar(datos?.tarifa);
+    } catch (ex) { $("#tf-error").textContent = ex.message; $("#tf-error").classList.remove("oculto"); }
+  };
+  $("#tf-usar").onclick = async () => {
+    try {
+      await api("/api/mercado-diario/referencias", { method: "PUT", json: { tarifa: datos.tarifa } });
+      avisar(`Mercado diario ahora usa «${datos.tarifa}».`);
+      cargar(datos.tarifa);
+    } catch (ex) { fallo(ex); }
+  };
+
+  window.cargarTarifario = () => cargar(datos?.tarifa);
+})();
