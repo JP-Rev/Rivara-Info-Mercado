@@ -137,14 +137,18 @@
     ocultarTip();  // el de la consulta anterior no puede quedar encima del gráfico nuevo
     $("#est-grano").innerHTML = d.granos.map((g) => `<option${g === d.grano ? " selected" : ""}>${esc(g)}</option>`).join("");
     $("#est-moneda").value = d.moneda; $("#est-periodo").value = d.periodo;
+    $("#est-granos").innerHTML = d.granos.map((g) => `<button type="button" data-v="${esc(g)}" aria-pressed="${g === d.grano}">${esc(g)}</button>`).join("");
+    $$("#est-monedas button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === d.moneda)));
     const nombreMon = d.moneda === "ARS" ? "pesos" : "dólares";
     const porQue = { dia: "día", semana: "semana", mes: "mes" }[d.agrupado];
 
     // Destinos elegidos (chips) y para sumar
     $("#est-elegidos").innerHTML = d.destinos.map((x, i) => `<span class="rv-chip est-chip"><span class="est-punto" style="background:${SERIES[i]}"></span>${esc(x)}${d.destinos.length > 1 ? `<button type="button" data-quitar="${esc(x)}" aria-label="Quitar ${esc(x)}">×</button>` : ""}</span>`).join("");
-    const libres = [d.todos, ...d.destinos_disponibles.map((x) => x.destino)].filter((x) => !d.destinos.includes(x));
-    $("#est-sumar").innerHTML = `<option value="">${d.destinos.length >= 3 ? "Máximo 3 a la vez" : "Comparar con…"}</option>` + libres.map((x) => `<option>${esc(x)}</option>`).join("");
-    $("#est-sumar").disabled = d.destinos.length >= 3;
+    const alfa = (a, b) => a.localeCompare(b, "es");
+    const libres = [d.todos, ...d.destinos_disponibles.map((x) => x.destino).sort(alfa)].filter((x) => !d.destinos.includes(x));
+    $("#est-sumar").innerHTML = `<option value="">${d.destinos.length >= 3 ? `Cambiar «${esc(d.destinos[d.destinos.length - 1])}» por…` : "Comparar con…"}</option>`
+      + libres.map((x) => `<option>${esc(x)}</option>`).join("");
+    $("#est-sumar").disabled = !libres.length;
 
     // Indicadores
     const r = d.resumen;
@@ -185,9 +189,10 @@
     $("#est-metrica").innerHTML = L.metricas.map((m) => `<option value="${m.clave}"${m.clave === L.metrica ? " selected" : ""}>${esc(m.nombre)}</option>`).join("");
     $("#est-loc-titulo").textContent = `${d.grano}: ${met.nombre.toLowerCase().replace(L.origen.toLowerCase(), L.origen)} por localidad, en ${nombreMon}`;
     $("#est-loc-elegidas").innerHTML = L.elegidas.map((x, i) => `<span class="rv-chip est-chip"><span class="est-punto" style="background:${SERIES[i]}"></span>${esc(x)}${L.elegidas.length > 1 ? `<button type="button" data-quitar="${esc(x)}" aria-label="Quitar ${esc(x)}">×</button>` : ""}</span>`).join("");
-    const libres = L.disponibles.map((x) => x.destino).filter((x) => !L.elegidas.includes(x));
-    $("#est-loc-sumar").innerHTML = `<option value="">${L.elegidas.length >= 3 ? "Máximo 3 a la vez" : "Comparar con…"}</option>` + libres.map((x) => `<option>${esc(x)}</option>`).join("");
-    $("#est-loc-sumar").disabled = L.elegidas.length >= 3 || !libres.length;
+    const libres = L.disponibles.map((x) => x.destino).filter((x) => !L.elegidas.includes(x)).sort((a, b) => a.localeCompare(b, "es"));
+    $("#est-loc-sumar").innerHTML = `<option value="">${L.elegidas.length >= 3 ? `Cambiar «${esc(L.elegidas[L.elegidas.length - 1])}» por…` : "Comparar con…"}</option>`
+      + libres.map((x) => `<option>${esc(x)}</option>`).join("");
+    $("#est-loc-sumar").disabled = !libres.length;
     const vacio = L.metrica !== "precio" && !L.tiene_referencias
       ? "Faltan los km y el tarifario: se cargan subiendo la planilla en Configuración → Mercado diario."
       : "No hay precios de esas localidades en el período.";
@@ -234,11 +239,27 @@
     locs = datos.localidades ? datos.localidades.elegidas : null;
     pintar();
   }
-  const sumar = (x) => { if (x && elegidos.length < 3 && !elegidos.includes(x)) { elegidos = [...elegidos, x]; cargar(); } };
+  // Hasta 3: si ya hay 3, la nueva reemplaza a la última.
+  const agregar = (lista, x) => (lista.length < 3 ? [...lista, x] : [...lista.slice(0, 2), x]);
+  const sumar = (x) => { if (x && !elegidos.includes(x)) { elegidos = agregar(elegidos, x); cargar(); } };
 
   $("#est-grano").onchange = () => { elegidos = null; locs = null; cargar(); };
   $("#est-metrica").onchange = cargar;
-  $("#est-loc-sumar").onchange = (e) => { const x = e.target.value; if (x && locs.length < 3 && !locs.includes(x)) { locs = [...locs, x]; cargar(); } };
+  $("#est-loc-sumar").onchange = (e) => { const x = e.target.value; if (x && !locs.includes(x)) { locs = agregar(locs, x); cargar(); } };
+  $("#est-granos").onclick = (e) => {
+    const b = e.target.closest("button[data-v]");
+    if (!b || b.dataset.v === $("#est-grano").value) return;
+    $("#est-grano").innerHTML = `<option>${esc(b.dataset.v)}</option>`; $("#est-grano").value = b.dataset.v;
+    $$("#est-granos button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    elegidos = null; locs = null; cargar();
+  };
+  $("#est-monedas").onclick = (e) => {
+    const b = e.target.closest("button[data-v]");
+    if (!b || b.dataset.v === $("#est-moneda").value) return;
+    $("#est-moneda").value = b.dataset.v;
+    $$("#est-monedas button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    cargar();
+  };
   $("#est-loc-elegidas").onclick = (e) => {
     const b = e.target.closest("[data-quitar]");
     if (b) { locs = locs.filter((x) => x !== b.dataset.quitar); cargar(); }

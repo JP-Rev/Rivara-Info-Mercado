@@ -396,7 +396,7 @@ pre.im-original {
    tres). Naranja y aqua quedan bajo 3:1 contra el blanco: por eso las etiquetas
    directas al final de cada línea y la vista de tabla. */
 [data-seccion="estadisticas"] { --est-s1: #257de0; --est-s2: #f47230; --est-s3: #00b894; }
-.est-filtros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: end; }
+.est-filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: end; }
 .est-elegidos { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
 .est-chip { display: inline-flex; align-items: center; gap: 7px; text-transform: none; letter-spacing: 0; font-size: 13px; }
 .est-chip button { border: 0; background: none; font-size: 17px; line-height: 1; cursor: pointer; color: var(--rv-texto-3); padding: 0 0 0 2px; }
@@ -716,3 +716,18 @@ pre.im-original {
 .im-switch input:checked + .im-switch-pista { background: var(--rv-verde); }
 .im-switch input:checked + .im-switch-pista::after { transform: translateX(20px); }
 .im-switch input:focus-visible + .im-switch-pista { outline: 2px solid var(--rv-verde); outline-offset: 2px; }
+/* Estadísticas: grano y moneda siempre a la vista */
+.est-rapido { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.est-seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: var(--rv-r-pill); background: var(--rv-surface); box-shadow: var(--rv-sombra); }
+.est-seg button { border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--rv-texto-2);
+  padding: 8px 16px; border-radius: var(--rv-r-pill); cursor: pointer; white-space: nowrap; }
+.est-seg button:hover { background: var(--rv-tint); }
+.est-seg button[aria-pressed="true"] { background: var(--rv-verde); color: #fff; }
+.est-seg--granos { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.est-seg--granos::-webkit-scrollbar { display: none; }
+@media (max-width: 640px) {
+  .est-rapido { flex-direction: column; align-items: stretch; }
+  .est-seg { align-self: flex-start; }
+  .est-seg--granos { align-self: stretch; }
+  .est-seg button { padding: 8px 13px; }
+}

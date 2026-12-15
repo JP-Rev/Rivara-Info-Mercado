@@ -256,9 +256,15 @@
       <!-- ESTADÍSTICAS -->
       <section class="pt-columna oculto" data-seccion="estadisticas">
         <div class="pt-titulo"><h2>Estadísticas</h2></div>
+        <div class="est-rapido">
+          <div class="est-seg est-seg--granos" id="est-granos" role="group" aria-label="Grano"></div>
+          <div class="est-seg" id="est-monedas" role="group" aria-label="Moneda">
+            <button type="button" data-v="USD" aria-pressed="true">USD</button><button type="button" data-v="ARS" aria-pressed="false">Pesos</button>
+          </div>
+        </div>
         <div class="rv-card im-filtros est-filtros">
-          <div class="rv-campo"><label for="est-grano">Grano</label><select class="rv-select" id="est-grano"></select></div>
-          <div class="rv-campo"><label for="est-moneda">Moneda</label><select class="rv-select" id="est-moneda"><option value="USD">Dólares</option><option value="ARS">Pesos</option></select></div>
+          <div class="rv-campo oculto"><label for="est-grano">Grano</label><select class="rv-select" id="est-grano"></select></div>
+          <div class="rv-campo oculto"><label for="est-moneda">Moneda</label><select class="rv-select" id="est-moneda"><option value="USD">Dólares</option><option value="ARS">Pesos</option></select></div>
           <div class="rv-campo"><label for="est-periodo">Período</label><select class="rv-select" id="est-periodo">
             <option value="1m">Último mes</option><option value="3m">3 meses</option><option value="6m">6 meses</option>
             <option value="1a" selected>1 año</option><option value="2a">2 años</option><option value="todo">Todo</option></select></div>
