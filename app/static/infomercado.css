@@ -704,3 +704,15 @@ pre.im-original {
 .md-sug li small { color: var(--rv-texto-3); font-weight: 500; white-space: nowrap; }
 .md-sug li:hover, .md-sug li.md-sug--activa { background: var(--rv-tint); }
 @media (max-width: 640px) { .md-filtros > .md-dest-campo { grid-column: 1 / -1; max-width: none; } }
+/* Interruptor (slider) */
+.im-switch { display: flex; align-items: center; gap: 16px; cursor: pointer; position: relative; }
+.im-switch-texto { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.im-switch-texto small { color: var(--rv-texto-3); font-size: 13px; line-height: 1.45; }
+.im-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.im-switch-pista { flex: 0 0 auto; position: relative; width: 48px; height: 28px; border-radius: var(--rv-r-pill);
+  background: var(--rv-tint-borde); transition: background .15s; }
+.im-switch-pista::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--rv-surface); box-shadow: var(--rv-sombra); transition: transform .15s; }
+.im-switch input:checked + .im-switch-pista { background: var(--rv-verde); }
+.im-switch input:checked + .im-switch-pista::after { transform: translateX(20px); }
+.im-switch input:focus-visible + .im-switch-pista { outline: 2px solid var(--rv-verde); outline-offset: 2px; }

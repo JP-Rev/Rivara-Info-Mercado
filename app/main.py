@@ -385,6 +385,7 @@ def alertas(s: Session = Depends(get_session)):
     ultimos = s.scalars(select(Mensaje).where(_PENDIENTE).order_by(Mensaje.fecha.desc()).limit(5)).all()
     wa = monitor.estado(s)
     return {"pendientes": total, "items": [_mensaje(m) for m in ultimos],
+            "emergentes": _alertas_emergentes(s),
             "whatsapp": {k: wa[k] for k in ("activo", "estado", "detalle", "caido_desde", "silencio_desde")},
             "dolar": dolar.estado(s)}
 
@@ -586,12 +587,19 @@ def agregar_cotizacion(mensaje_id: int, datos: CotizacionDatos, s: Session = Dep
 class ConfiguracionCambio(BaseModel):
     destinatarios: str | list[str] | None = None
     informe_dias: int | None = None
+    alertas_emergentes: bool | None = None
+
+
+def _alertas_emergentes(s: Session) -> bool:
+    """Si se muestran los avisos flotantes de "mensaje sin precios" (el contador del menú queda igual)."""
+    return monitor.leer(s, "alertas_emergentes", "1") != "0"
 
 
 def _configuracion(s: Session) -> dict:
     return {
         "destinatarios": monitor.destinatarios(s),
         "informe_dias": monitor.informe_dias(s),
+        "alertas_emergentes": _alertas_emergentes(s),
         "correo_configurado": correo.configurado(),
         "mail_desde": config.MAIL_FROM,
         "intervalo_seg": config.MONITOR_INTERVALO_SEG,
@@ -740,6 +748,8 @@ def cambiar_configuracion(cambio: ConfiguracionCambio, s: Session = Depends(get_
         if not 1 <= cambio.informe_dias <= 365:
             raise HTTPException(422, "El informe periódico va de 1 a 365 días.")
         monitor.guardar(s, "informe_dias", cambio.informe_dias)
+    if cambio.alertas_emergentes is not None:
+        monitor.guardar(s, "alertas_emergentes", "1" if cambio.alertas_emergentes else "0")
     s.commit()
     return _configuracion(s)
 

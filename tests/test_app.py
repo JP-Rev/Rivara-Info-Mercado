@@ -201,6 +201,13 @@ def test_alertas_de_mensajes_sin_precios():
     assert cliente.get("/api/alertas").json()["pendientes"] == 0
 
 
+def test_interruptor_de_avisos_emergentes():
+    assert cliente.get("/api/alertas").json()["emergentes"] is True  # prendido por defecto
+    assert cliente.put("/api/configuracion", json={"alertas_emergentes": False}).json()["alertas_emergentes"] is False
+    assert cliente.get("/api/alertas").json()["emergentes"] is False
+    assert cliente.put("/api/configuracion", json={"alertas_emergentes": True}).json()["alertas_emergentes"] is True
+
+
 def test_correcciones_manuales_y_papelera():
     url = "/webhook/evolution?token=secreto-test"
     jid = "5491188888888@s.whatsapp.net"

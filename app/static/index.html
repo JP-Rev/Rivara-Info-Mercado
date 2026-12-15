@@ -401,6 +401,18 @@
 
         <div class="rv-card im-form">
           <div class="im-cfg-cab">
+            <h3>Avisos en pantalla</h3>
+          </div>
+          <label class="im-switch" for="cfg-emergentes">
+            <span class="im-switch-texto"><strong>Mostrar «Mensaje sin precios»</strong>
+              <small>Los avisos flotantes que aparecen arriba a la derecha cuando entra un mensaje del que no se sacaron precios. Apagado, igual se cuentan en <em>Info del Mercado</em>. Vale para todos los usuarios.</small></span>
+            <input type="checkbox" role="switch" id="cfg-emergentes">
+            <span class="im-switch-pista" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="rv-card im-form">
+          <div class="im-cfg-cab">
             <h3>Conexión con WhatsApp</h3>
             <span class="rv-chip" id="cfg-wa-chip">…</span>
           </div>
@@ -837,7 +849,7 @@ async function consultarAlertas() {
   $("#conteo-alertas").classList.toggle("oculto", !n);
   $("#bi-descartar-todas").classList.toggle("oculto", !n);
   document.title = n ? `(${n}) Info Mercado` : "Info Mercado";
-  pintarAlertas(d.items.filter((m) => !posponidos.has(m.id)), n);
+  pintarAlertas(d.emergentes === false ? [] : d.items.filter((m) => !posponidos.has(m.id)), d.emergentes === false ? 0 : n);
 }
 
 function pintarAlertas(items, total) {
@@ -1079,10 +1091,19 @@ async function cargarConfiguracion() {
   try { c = await api("/api/configuracion"); } catch (e) { return fallo(e); }
   $("#cfg-para").value = c.destinatarios.join(", ");
   $("#cfg-dias").value = c.informe_dias;
+  $("#cfg-emergentes").checked = c.alertas_emergentes;
   $("#cfg-error").classList.add("oculto");
   pintarConfiguracion(c);
   cargarMercadoCfg();
 }
+$("#cfg-emergentes").onchange = async (e) => {
+  const v = e.target.checked;
+  try {
+    await api("/api/configuracion", { method: "PUT", json: { alertas_emergentes: v } });
+    avisar(v ? "Los avisos «Mensaje sin precios» se vuelven a mostrar." : "Listo: no se muestran más los avisos «Mensaje sin precios».");
+    consultarAlertas();
+  } catch (ex) { e.target.checked = !v; fallo(ex); }
+};
 const errorCfg = (t) => { $("#cfg-error").textContent = t; $("#cfg-error").classList.remove("oculto"); };
 async function guardarCfg() {
   $("#cfg-error").classList.add("oculto");
