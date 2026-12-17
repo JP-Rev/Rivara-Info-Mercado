@@ -2,20 +2,13 @@ from datetime import datetime
 
 from fastapi.testclient import TestClient
 
-from app.auth import hashear_clave
 from app.db import SessionLocal
 from app.main import app
-from app.models import Usuario
 from app.whatsapp_export import leer_export
-
-with SessionLocal() as _s:
-    _s.add(Usuario(usuario="admin", nombre="Admin", clave_hash=hashear_clave("clave-admin-1"), es_admin=True))
-    _s.add(Usuario(usuario="lector", clave_hash=hashear_clave("clave-lector-1")))
-    _s.commit()
+from conftest import cliente_portal, token_portal
 
 anonimo = TestClient(app)
-cliente = TestClient(app)
-assert cliente.post("/api/login", json={"usuario": "Admin ", "clave": "clave-admin-1"}).status_code == 200
+cliente = cliente_portal(app, sub=1, role="ADMIN", email="admin@rivara.com.ar", name="Admin")
 
 
 def payload(texto, jid="5491100000000@s.whatsapp.net", wa_id="ABC1", from_me=False):
@@ -112,29 +105,76 @@ def test_health_y_estaticos():
 def test_sin_sesion_no_hay_datos():
     assert anonimo.get("/api/cotizaciones").status_code == 401
     r = anonimo.get("/", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/login"
-    assert anonimo.get("/login").status_code == 200
+    assert r.status_code == 303 and r.headers["location"] == "http://testserver:1003/"
+    assert anonimo.get("/login", follow_redirects=False).headers["location"] == "http://testserver:1003/"
     assert anonimo.get("/api/health").json() == {"ok": True}
     assert anonimo.get("/static/fonts/archivo-latin-400-normal.woff2").status_code == 200
 
 
-def test_login_incorrecto_y_logout():
-    c = TestClient(app)
-    r = c.post("/api/login", json={"usuario": "admin", "clave": "mal"})
-    assert r.status_code == 401 and "incorrectos" in r.json()["detail"]
-    assert c.post("/api/login", json={"usuario": "nadie", "clave": "x"}).status_code == 401
-    assert c.post("/api/login", json={"usuario": "lector", "clave": "clave-lector-1"}).status_code == 200
-    assert c.get("/api/yo").json()["usuario"] == "lector"
-    c.post("/api/logout")
+def test_sesion_del_portal():
+    from app import auth, config
+    # token de otro secreto, vencido o sin cookie: afuera
+    for c in (cliente_portal(app, secreto="otro-secreto-cualquiera-de-largo-suficiente"), cliente_portal(app, exp_seg=-10)):
+        assert c.get("/api/yo").status_code == 401
+        assert c.get("/", follow_redirects=False).status_code == 303
+    c = cliente_portal(app, sub=7, email="ana@rivara.com.ar", name="Ana")
+    yo = c.get("/api/yo").json()
+    assert yo["nombre"] == "Ana" and yo["es_admin"] is False and yo["portal_url"] == "http://testserver:1003/"
+    assert c.get("/").status_code == 200
+    r = c.post("/api/logout")
+    sc = r.headers["set-cookie"]
+    assert r.status_code == 200 and sc.startswith('rivara_he=""') and "Path=/" in sc and "Domain" not in sc
+    # sin JWT_SECRET no entra nadie
+    viejo = config.JWT_SECRET
+    config.JWT_SECRET = ""
+    try:
+        assert cliente.get("/api/yo").status_code == 401
+    finally:
+        config.JWT_SECRET = viejo
+
+
+def test_acceso_segun_apps_del_portal(monkeypatch):
+    from app import auth, config
+    respuestas = {}
+
+    def falso(token):
+        r = respuestas["r"]
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    monkeypatch.setattr(config, "PORTAL_INTERNO_URL", "http://portal")
+    monkeypatch.setattr(auth, "_consultar_portal", falso)
+    auth.limpiar_cache()
+    c = cliente_portal(app, sub=9, role="ADMIN")
+    respuestas["r"] = None  # el portal dice que no tiene la app
     assert c.get("/api/yo").status_code == 401
+    auth.limpiar_cache()
+    respuestas["r"] = auth.UsuarioPortal(id=9, email="b@x", nombre="B", es_admin=False)
+    assert c.get("/api/yo").json()["es_admin"] is False  # el rol vivo del portal manda
+    assert c.get("/api/configuracion").status_code == 403
+    respuestas["r"] = auth.PortalNoResponde("caído")
+    assert c.get("/api/yo").status_code == 200  # cacheado
+    auth.limpiar_cache()
+    assert c.get("/api/yo").status_code == 503
+    auth.limpiar_cache()
+
+
+def test_reconoce_la_app_en_la_lista_del_portal(monkeypatch):
+    from app import auth, config
+    monkeypatch.setattr(config, "PORTAL_APP_ID", "")
+    assert auth._es_esta_app({"id": "info-mercado", "puerto": 1014})
+    assert auth._es_esta_app({"id": "x", "puerto": None, "url": "http://192.168.0.200:1014/"})
+    assert not auth._es_esta_app({"id": "x", "puerto": 1003, "url": ""})
+    monkeypatch.setattr(config, "PORTAL_APP_ID", "info-mercado")
+    assert auth._es_esta_app({"id": "info-mercado", "puerto": 9999})
 
 
 def test_permisos_lector():
-    c = TestClient(app)
-    c.post("/api/login", json={"usuario": "lector", "clave": "clave-lector-1"})
+    c = cliente_portal(app, sub=2, role="OPERADOR")
     assert c.get("/api/cotizaciones").status_code == 200
     assert c.post("/api/reprocesar").status_code == 403
-    assert c.get("/api/usuarios").status_code == 403
+    assert c.get("/api/configuracion").status_code == 403
     assert c.post("/api/importar", files={"archivo": ("a.txt", b"", "text/plain")}).status_code == 403
     assert c.delete("/api/mensajes/1").status_code == 403
     assert c.patch("/api/cotizaciones/1", json={"precio": 1}).status_code == 403
@@ -144,33 +184,6 @@ def test_origen_ajeno_rechazado():
     r = cliente.post("/api/reprocesar", headers={"Origin": "http://192.168.0.200:1003"})
     assert r.status_code == 403
     assert cliente.post("/api/reprocesar", headers={"Origin": "http://testserver"}).status_code == 200
-
-
-def test_gestion_de_usuarios_y_claves():
-    r = cliente.post("/api/usuarios", json={"usuario": "Nuevo", "clave": "corta"})
-    assert r.status_code == 400
-    u = cliente.post("/api/usuarios", json={"usuario": "Nuevo", "nombre": "N", "clave": "clave-nueva-123"}).json()
-    assert u["usuario"] == "nuevo" and u["es_admin"] is False
-    assert cliente.post("/api/usuarios", json={"usuario": "nuevo", "clave": "clave-nueva-123"}).status_code == 400
-
-    c = TestClient(app)
-    c.post("/api/login", json={"usuario": "nuevo", "clave": "clave-nueva-123"})
-    assert c.get("/api/yo").status_code == 200
-    # el admin le cambia la clave: la sesión abierta se cierra
-    cliente.patch(f"/api/usuarios/{u['id']}", json={"clave": "otra-clave-456"})
-    assert c.get("/api/yo").status_code == 401
-    c.post("/api/login", json={"usuario": "nuevo", "clave": "otra-clave-456"})
-    # cambia la propia: sigue adentro
-    assert c.post("/api/yo/clave", json={"actual": "mal", "nueva": "tercera-clave-789"}).status_code == 400
-    assert c.post("/api/yo/clave", json={"actual": "otra-clave-456", "nueva": "tercera-clave-789"}).status_code == 200
-    assert c.get("/api/yo").status_code == 200
-    # desactivado: afuera
-    cliente.patch(f"/api/usuarios/{u['id']}", json={"activo": False})
-    assert c.get("/api/yo").status_code == 401
-    assert c.post("/api/login", json={"usuario": "nuevo", "clave": "tercera-clave-789"}).status_code == 401
-
-    yo = cliente.get("/api/yo").json()
-    assert cliente.patch(f"/api/usuarios/{yo['id']}", json={"es_admin": False}).status_code == 400
 
 
 def test_mensaje_temporal_y_lid():

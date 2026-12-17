@@ -12,8 +12,20 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./datos/infomercado.db")
 # Token que Evolution API debe mandar en la URL del webhook (?token=...). Obligatorio.
 WEBHOOK_TOKEN = os.getenv("WEBHOOK_TOKEN", "")
 
-# Los usuarios de la interfaz web viven en la base (tabla usuarios), no en el
-# .env. El primero se crea con: python -m app.usuarios crear --usuario X --admin
+# Sesión del portal (cookie rivara_he, JWT HS256). JWT_SECRET tiene que ser el
+# MISMO valor que en el .env del portal. Sin él nadie puede entrar a la interfaz.
+JWT_SECRET = os.getenv("JWT_SECRET", "").strip()
+# Adonde se manda al navegador sin sesión y el "Volver al portal". Vacío = el
+# mismo host por el que entró, en PORTAL_PUERTO.
+PORTAL_URL = os.getenv("PORTAL_URL", "").strip()
+PORTAL_PUERTO = int(os.getenv("PORTAL_PUERTO", "1003"))
+# Desde el contenedor, para preguntarle al portal si el usuario tiene asignada
+# esta app (y si es admin). Vacío = alcanza con un token válido del portal.
+PORTAL_INTERNO_URL = os.getenv("PORTAL_INTERNO_URL", "").strip().rstrip("/")
+# Cómo se reconoce esta app en la lista de apps del portal: por id, o si no por puerto.
+PORTAL_APP_ID = os.getenv("PORTAL_APP_ID", "").strip()
+PORTAL_APP_PUERTO = int(os.getenv("PORTAL_APP_PUERTO", "1014"))
+PORTAL_CACHE_SEG = max(0, int(os.getenv("PORTAL_CACHE_SEG", "60")))
 
 # Si es true, toda fuente (chat) nueva que escriba queda activa automáticamente.
 # Por defecto false: los mensajes de chats no activados se descartan sin guardarse.

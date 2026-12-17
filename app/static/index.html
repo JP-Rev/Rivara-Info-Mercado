@@ -19,10 +19,10 @@
   <aside class="pt-lateral" id="menu-lateral">
     <button type="button" class="pt-cerrar-menu" id="cerrar-menu" aria-label="Cerrar menú"><span data-icono="cerrar"></span></button>
 
-    <button type="button" class="rv-card pt-perfil" id="perfil" title="Cambiar mi contraseña">
+    <div class="rv-card pt-perfil" id="perfil" title="Usuario del portal Rivara">
       <span class="rv-disco rv-disco--sm"><span data-icono="perfil"></span></span>
       <span class="pt-perfil-texto"><strong id="perfil-nombre">…</strong><small id="perfil-rol">Mi perfil</small></span>
-    </button>
+    </div>
 
     <nav class="rv-nav" id="nav">
       <button type="button" class="rv-nav-item rv-nav-item--activo" data-vista="cotizaciones">
@@ -48,9 +48,6 @@
       </button>
       <button type="button" class="rv-nav-item solo-admin oculto" data-vista="importar">
         <span data-icono="carpeta" data-tamano="21"></span><span class="pt-nav-label">Importar chat</span>
-      </button>
-      <button type="button" class="rv-nav-item solo-admin oculto" data-vista="usuarios">
-        <span data-icono="llave" data-tamano="21"></span><span class="pt-nav-label">Usuarios</span>
       </button>
       <button type="button" class="rv-nav-item solo-admin oculto" data-vista="configuracion">
         <span data-icono="engranaje" data-tamano="21"></span><span class="pt-nav-label">Configuración</span>
@@ -381,26 +378,6 @@
         </form>
       </section>
 
-      <!-- USUARIOS -->
-      <section class="pt-columna oculto" data-seccion="usuarios">
-        <div class="pt-titulo"><h2>Usuarios</h2></div>
-        <div class="rv-card im-tabla">
-          <table class="rv-tabla im-tarjetas">
-            <thead><tr><th>Usuario</th><th>Nombre</th><th>Admin</th><th>Activo</th><th class="ocultar-movil">Último ingreso</th><th></th></tr></thead>
-            <tbody id="t-usuarios"></tbody>
-          </table>
-        </div>
-        <form class="rv-card im-form" id="f-usuario">
-          <h3>Nuevo usuario</h3>
-          <div class="im-form-fila">
-            <div class="rv-campo"><label for="u-usuario">Usuario</label><input class="rv-input" id="u-usuario" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ej.: mgarcia"></div>
-            <div class="rv-campo"><label for="u-nombre">Nombre</label><input class="rv-input" id="u-nombre" autocomplete="off" placeholder="Ej.: María García"></div>
-            <div class="rv-campo"><label for="u-clave">Contraseña inicial</label><input class="rv-input" id="u-clave" type="password" autocomplete="new-password"><span class="im-ayuda">Mínimo 10 caracteres. Pasásela por un medio seguro.</span></div>
-          </div>
-          <label class="im-check"><input type="checkbox" id="u-admin"> Administrador (importa, activa fuentes y gestiona usuarios)</label>
-          <div class="im-acciones"><button type="submit" class="rv-btn rv-btn--primario">Crear usuario</button></div>
-        </form>
-      </section>
       <!-- CONFIGURACIÓN -->
       <section class="pt-columna oculto" data-seccion="configuracion">
         <div class="pt-titulo"><h2>Configuración</h2></div>
@@ -482,21 +459,6 @@
   </div>
 </div>
 
-<!-- Diálogo de contraseña: la propia o la de otro usuario (admin) -->
-<div class="rv-capa oculto" id="capa-clave" role="dialog" aria-modal="true" aria-labelledby="d-titulo">
-  <form class="rv-dialogo" id="f-clave">
-    <h3 id="d-titulo">Cambiar mi contraseña</h3>
-    <div class="rv-campo" id="d-actual-campo"><label for="d-actual">Contraseña actual</label><input class="rv-input" id="d-actual" type="password" autocomplete="current-password"></div>
-    <div class="rv-campo"><label for="d-nueva">Contraseña nueva</label><input class="rv-input" id="d-nueva" type="password" autocomplete="new-password"><span class="im-ayuda">Mínimo 10 caracteres.</span></div>
-    <div class="rv-campo"><label for="d-repetir">Repetila</label><input class="rv-input" id="d-repetir" type="password" autocomplete="new-password"></div>
-    <p class="rv-nota rv-nota--error oculto" id="d-error" role="alert"></p>
-    <div class="im-dialogo-acciones">
-      <button type="button" class="rv-btn rv-btn--secundario" id="d-cancelar">Cancelar</button>
-      <button type="submit" class="rv-btn rv-btn--primario">Guardar</button>
-    </div>
-  </form>
-</div>
-
 <!-- Avisos de mensajes sin precios: flotan sobre cualquier pantalla -->
 <div class="im-alertas" id="alertas" aria-live="polite"></div>
 
@@ -554,7 +516,7 @@ pintarIconos();
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 const PAGINA = 200;
-let offset = 0, offsetInf = 0, yo = null, claveDe = null, totalCot = 0;
+let offset = 0, offsetInf = 0, yo = null, totalCot = 0;
 
 const esc = (s) => (s ?? "").toString().replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nada = '<span class="im-nada">—</span>';
@@ -570,7 +532,7 @@ async function api(url, opts = {}) {
     opts.body = JSON.stringify(opts.json);
   }
   const r = await fetch(url, opts);
-  if (r.status === 401) { location.replace("/login"); throw new Error("Iniciá sesión."); }
+  if (r.status === 401) { location.replace(yo?.portal_url || "/"); throw new Error("Entrá desde el portal."); }
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
     throw new Error(typeof d.detail === "string" ? d.detail : `Error ${r.status}`);
@@ -620,7 +582,7 @@ addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!$("#capa-cot").classList.contains("oculto")) cerrarCot();
   else if (!$("#capa-msg").classList.contains("oculto")) cerrarMensaje();
-  else if (!$("#capa-clave").classList.contains("oculto")) cerrarDialogo(); else menu(false);
+  else menu(false);
 });
 
 function mostrar(vista) {
@@ -632,7 +594,6 @@ function mostrar(vista) {
   if (vista === "mercado") cargarMercado();
   if (vista === "tarifario") cargarTarifario();
   if (vista === "fuentes") { cargarFuentes(); cargarCorredores(); }
-  if (vista === "usuarios") cargarUsuarios();
   if (vista === "configuracion") cargarConfiguracion();
 }
 $$("#nav .rv-nav-item").forEach((b) => b.onclick = () => mostrar(b.dataset.vista));
@@ -1268,78 +1229,12 @@ $("#f-importar").onsubmit = async (e) => {
   b.disabled = false; b.textContent = "Importar";
 };
 
-// ---- Usuarios ----
-async function cargarUsuarios() {
-  let us;
-  try { us = await api("/api/usuarios"); } catch (e) { return fallo(e); }
-  $("#t-usuarios").innerHTML = us.map((u) => {
-    const soyYo = u.id === yo.id;
-    return `<tr>
-      <td><strong>${esc(u.usuario)}</strong>${soyYo ? ' <span class="rv-chip rv-chip--tint">Vos</span>' : ""}</td>
-      <td>${esc(u.nombre) || nada}</td>
-      <td><input type="checkbox" class="u-admin" data-id="${u.id}" aria-label="Administrador" ${u.es_admin ? "checked" : ""} ${soyYo ? "disabled" : ""}></td>
-      <td><input type="checkbox" class="u-activo" data-id="${u.id}" aria-label="Activo" ${u.activo ? "checked" : ""} ${soyYo ? "disabled" : ""}></td>
-      <td class="ocultar-movil im-fecha rv-num">${esc(fechaCorta(u.ultimo_ingreso)) || nada}</td>
-      <td><button type="button" class="rv-btn rv-btn--fantasma u-clave" data-id="${u.id}" data-usuario="${esc(u.usuario)}">Cambiar contraseña</button></td>
-    </tr>`;
-  }).join("");
-  const cambiar = (el, campo) => el.onchange = () =>
-    api(`/api/usuarios/${el.dataset.id}`, { method: "PATCH", json: { [campo]: el.checked } })
-      .then(() => avisar("Usuario actualizado."))
-      .catch((e) => { el.checked = !el.checked; fallo(e); });
-  $$(".u-admin").forEach((el) => cambiar(el, "es_admin"));
-  $$(".u-activo").forEach((el) => cambiar(el, "activo"));
-  $$(".u-clave").forEach((el) => el.onclick = () =>
-    Number(el.dataset.id) === yo.id ? abrirDialogo(null) : abrirDialogo({ id: el.dataset.id, usuario: el.dataset.usuario }));
-}
-$("#f-usuario").onsubmit = async (e) => {
-  e.preventDefault();
-  try {
-    const u = await api("/api/usuarios", { method: "POST", json: {
-      usuario: $("#u-usuario").value, nombre: $("#u-nombre").value, clave: $("#u-clave").value, es_admin: $("#u-admin").checked } });
-    avisar(`Usuario «${u.usuario}» creado.`);
-    $("#f-usuario").reset();
-    cargarUsuarios();
-  } catch (err) { fallo(err); }
-};
-
-// ---- Diálogo de contraseña ----
-function abrirDialogo(otro) {
-  claveDe = otro;
-  $("#f-clave").reset();
-  $("#d-error").classList.add("oculto");
-  $("#d-titulo").textContent = otro ? `Nueva contraseña para «${otro.usuario}»` : "Cambiar mi contraseña";
-  $("#d-actual-campo").classList.toggle("oculto", Boolean(otro));
-  $("#capa-clave").classList.remove("oculto");
-  menu(false);
-  (otro ? $("#d-nueva") : $("#d-actual")).focus();
-}
-function cerrarDialogo() { $("#capa-clave").classList.add("oculto"); }
-$("#d-cancelar").onclick = cerrarDialogo;
-$("#capa-clave").onclick = (e) => { if (e.target === e.currentTarget) cerrarDialogo(); };
-$("#perfil").onclick = () => abrirDialogo(null);
-$("#f-clave").onsubmit = async (e) => {
-  e.preventDefault();
-  const err = $("#d-error");
-  if ($("#d-nueva").value !== $("#d-repetir").value) {
-    err.textContent = "Las contraseñas nuevas no coinciden."; err.classList.remove("oculto"); return;
-  }
-  try {
-    if (claveDe) {
-      await api(`/api/usuarios/${claveDe.id}`, { method: "PATCH", json: { clave: $("#d-nueva").value } });
-      avisar(`Contraseña de «${claveDe.usuario}» cambiada. Sus sesiones abiertas se cerraron.`);
-    } else {
-      await api("/api/yo/clave", { method: "POST", json: { actual: $("#d-actual").value, nueva: $("#d-nueva").value } });
-      avisar("Contraseña cambiada. Se cerraron tus otras sesiones.");
-    }
-    cerrarDialogo();
-  } catch (ex) { err.textContent = ex.message; err.classList.remove("oculto"); }
-};
-
 // ---- Sesión ----
+// La sesión es la del portal (misma cookie): cerrarla acá cierra todas las apps.
 $("#salir").onclick = async () => {
-  await fetch("/api/logout", { method: "POST" }).catch(() => {});
-  location.replace("/login");
+  if (!confirm("Vas a cerrar la sesión del portal Rivara y de todas sus apps. ¿Continuar?")) return;
+  const r = await fetch("/api/logout", { method: "POST" }).then((x) => x.json()).catch(() => ({}));
+  location.replace(r.portal_url || yo?.portal_url || "/");
 };
 
 // ---- Arranque ----
@@ -1351,8 +1246,9 @@ $("#salir").onclick = async () => {
   $("#volver-portal").href = `${location.protocol}//${location.hostname}:1003/`;
 
   try { yo = await api("/api/yo"); } catch { return; }
-  $("#perfil-nombre").textContent = yo.nombre || yo.usuario;
-  $("#perfil-rol").textContent = yo.es_admin ? "Administrador · cambiar clave" : "Cambiar clave";
+  if (yo.portal_url) $("#volver-portal").href = yo.portal_url;
+  $("#perfil-nombre").textContent = yo.nombre || yo.email;
+  $("#perfil-rol").textContent = yo.es_admin ? "Administrador" : "Usuario";
   $$(".solo-admin").forEach((el) => el.classList.toggle("oculto", !yo.es_admin));
 
   // Por defecto, el día de hoy (fecha local, no UTC: después de las 21 h

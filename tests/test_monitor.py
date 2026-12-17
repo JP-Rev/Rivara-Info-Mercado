@@ -99,18 +99,10 @@ def test_destinatarios():
 
 def test_api_configuracion(monkeypatch):
     from fastapi.testclient import TestClient
-    from sqlalchemy import select
-    from app.auth import hashear_clave
     from app.main import app
-    from app.models import Usuario
-    with SessionLocal() as s:
-        for nombre, admin in (("mon-admin", True), ("mon-lector", False)):
-            if not s.scalar(select(Usuario).where(Usuario.usuario == nombre)):
-                s.add(Usuario(usuario=nombre, clave_hash=hashear_clave("clave-monitor-1"), es_admin=admin))
-        s.commit()
-    c = TestClient(app)
-    assert c.get("/api/configuracion").status_code == 401
-    c.post("/api/login", json={"usuario": "mon-admin", "clave": "clave-monitor-1"})
+    from conftest import cliente_portal
+    assert TestClient(app).get("/api/configuracion").status_code == 401
+    c = cliente_portal(app, sub=50, role="ADMIN")
     assert c.put("/api/configuracion", json={"destinatarios": "x"}).status_code == 422
     assert c.put("/api/configuracion", json={"informe_dias": 0}).status_code == 422
     r = c.put("/api/configuracion", json={"destinatarios": "yo@example.com", "informe_dias": 15}).json()
@@ -123,8 +115,7 @@ def test_api_configuracion(monkeypatch):
     monkeypatch.setattr(correo, "enviar", lambda para, asunto, cuerpo: enviados.append(asunto))
     assert c.post("/api/configuracion/probar-mail").json()["ok"] and enviados == ["[Info Mercado] Mail de prueba"]
     assert "whatsapp" in c.get("/api/alertas").json()
-    lector = TestClient(app)
-    lector.post("/api/login", json={"usuario": "mon-lector", "clave": "clave-monitor-1"})
+    lector = cliente_portal(app, sub=51, role="OPERADOR")
     assert lector.get("/api/configuracion").status_code == 403
 
 

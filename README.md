@@ -113,19 +113,8 @@ docker ps --filter name=infomercado --format '{{.Names}} {{.Status}}'
 curl -s http://127.0.0.1:1014/api/health
 ```
 
-Crear el primer administrador (pide la contraseña por teclado, mínimo 10
-caracteres; no va en la línea de comandos para que no quede en el historial):
-
-```bash
-docker exec -it infomercado python -m app.usuarios crear --usuario <usuario> --nombre "<Nombre>" --admin
-```
-
-```bash
-docker exec infomercado python -m app.usuarios listar
-```
-
-Los demás usuarios se crean desde la app, en **Usuarios** (solo administradores).
-Si te olvidás la clave: `docker exec -it infomercado python -m app.usuarios clave --usuario <usuario>`.
+No hay usuarios propios: se entra con el login del portal (ver *Seguridad*).
+En el portal, registrar la app (puerto 1014) y asignársela a quien corresponda.
 
 ### 3. Desplegar Evolution API
 
@@ -321,14 +310,20 @@ guarda es la sesión de WhatsApp, y si se pierde se vuelve a escanear el QR. Se 
 
 ## Seguridad
 
-- **Login propio** (no usa la sesión del portal): usuarios en la tabla `usuarios`,
-  contraseñas con scrypt, sesión en la cookie `rivara_infomercado` (7 días con
-  «mantener sesión», 12 h sin). En la base solo se guarda el SHA-256 del token.
-  Diez intentos fallidos desde una IP la bloquean 15 minutos.
-- Consultar es para cualquier usuario; importar, reprocesar, activar fuentes y
-  gestionar usuarios, solo para administradores.
-- Sin HTTPS la clave viaja en texto plano: usarla solo dentro de la red (§11 del
-  contrato). Cuando se pase a HTTPS, poner `secure=True` en la cookie (`app/main.py`).
+- **Sin login propio: se usa la sesión del portal** (cookie `rivara_he`, JWT
+  HS256 validado con el mismo `JWT_SECRET` del portal). Sin sesión, `/` manda al portal.
+- Quién entra lo decide el portal: con `PORTAL_INTERNO_URL` (por defecto
+  `http://host.docker.internal:1003`) la app le consulta `/api/auth/me` y solo
+  deja pasar a usuarios activos con Info Mercado asignada (se reconoce por el
+  puerto 1014, o por `PORTAL_APP_ID`). La respuesta se guarda 60 s
+  (`PORTAL_CACHE_SEG`): quitar el acceso tarda hasta un minuto. Si el portal no
+  responde, la app contesta 503 en vez de dejar pasar.
+- Administrador = administrador del portal. Consultar es para cualquier usuario
+  con la app asignada; importar, reprocesar, activar fuentes y configurar, solo admins.
+- «Cerrar sesión» borra la cookie del portal: cierra el portal y todas las apps (la
+  app lo avisa antes).
+- Las tablas `usuarios` y `sesiones` del login viejo quedan en la base sin uso.
+- Sin HTTPS la sesión viaja en texto plano: usar la app solo dentro de la red (§11 del contrato).
 - El webhook exige `?token=WEBHOOK_TOKEN`.
 - El puerto 1015 (Evolution) es administrativo: no exponerlo fuera de la red local.
 - Los `.env` (`/srv/infomercado/.env` y `/srv/infomercado/evolution/.env`) llevan

@@ -28,6 +28,15 @@ services:
       SMTP_HOST: ${SMTP_HOST:-notificador}
       SMTP_PORT: ${SMTP_PORT:-25}
       MAIL_FROM: ${MAIL_FROM:-}
+      # Sesión del portal (cookie rivara_he). JWT_SECRET: el MISMO valor que en
+      # /srv/intranet/.env. Va solo en el .env del servidor, nunca en el repo.
+      JWT_SECRET: ${JWT_SECRET:?definir JWT_SECRET en .env (el mismo del portal)}
+      # Para respetar las apps asignadas en el portal: el contenedor le pregunta
+      # al portal por el puerto publicado del host. Vacío = cualquier usuario del portal.
+      PORTAL_INTERNO_URL: ${PORTAL_INTERNO_URL-http://host.docker.internal:1003}
+      PORTAL_URL: ${PORTAL_URL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # `default` explícito: al declarar networks, Compose lo saca de la red por
     # defecto y Evolution dejaría de llegar al webhook.
     networks: [default, correo]

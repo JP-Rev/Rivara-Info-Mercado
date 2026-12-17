@@ -23,7 +23,7 @@ from . import auth, config, correo, dolar, estadisticas, mercado, monitor, nombr
 from .db import Base, engine, get_session, migrar
 from .evolution import extraer_mensajes
 from .ingesta import generar_cotizaciones, guardar_mensaje, reprocesar
-from .models import Cotizacion, Fuente, Mensaje, Usuario
+from .models import Cotizacion, Fuente, Mensaje
 from .parser.diccionarios import GRANOS
 from .whatsapp_export import leer_export
 
@@ -47,8 +47,8 @@ app = FastAPI(title="Rivara Info Mercado", lifespan=ciclo_de_vida)
 STATIC = Path(__file__).parent / "static"
 _NO_CACHE = {"Cache-Control": "no-cache"}
 
-# Quién puede qué: cualquier usuario consulta; importar, reprocesar, activar
-# fuentes y gestionar usuarios es de administradores.
+# Quién puede qué: cualquier usuario del portal con la app asignada consulta;
+# importar, reprocesar, activar fuentes y configurar es de los admin del portal.
 usuario_requerido = Depends(auth.requiere_usuario)
 admin_requerido = Depends(auth.requiere_admin)
 
@@ -951,146 +951,35 @@ async def importar(
     return {"mensajes_nuevos": nuevos, "duplicados": dup, "cotizaciones": filas}
 
 
-# --------------------------------------------------------------------------- sesión y usuarios
-
-
-class Ingreso(BaseModel):
-    usuario: str
-    clave: str
-    recordar: bool = True
-
-
-def _usuario_publico(u: Usuario) -> dict:
-    return {
-        "id": u.id, "usuario": u.usuario, "nombre": u.nombre, "es_admin": u.es_admin, "activo": u.activo,
-        "ultimo_ingreso": u.ultimo_ingreso.isoformat(sep=" ", timespec="minutes") if u.ultimo_ingreso else None,
-    }
-
-
-@app.post("/api/login")
-def login(datos: Ingreso, request: Request, s: Session = Depends(get_session)):
-    ip = request.client.host if request.client else "?"
-    u = auth.autenticar(s, datos.usuario, datos.clave, ip)
-    token, duracion = auth.crear_sesion(s, u, datos.recordar)
-    r = JSONResponse(_usuario_publico(u))
-    # secure=False a propósito: la intranet se sirve por HTTP plano en la LAN
-    # (contrato §11). Cuando pase a HTTPS, cambiar a True.
-    r.set_cookie(auth.COOKIE, token, httponly=True, samesite="lax", secure=False, path="/",
-                 max_age=int(duracion.total_seconds()) if datos.recordar else None)
-    return r
-
-
-@app.post("/api/logout")
-def logout(request: Request, s: Session = Depends(get_session)):
-    auth.cerrar_sesion(s, request.cookies.get(auth.COOKIE))
-    r = JSONResponse({"ok": True})
-    r.delete_cookie(auth.COOKIE, path="/")
-    return r
+# --------------------------------------------------------------------------- sesión (la del portal)
 
 
 @app.get("/api/yo")
-def yo(u: Usuario = usuario_requerido):
-    return _usuario_publico(u)
+def yo(request: Request, u: auth.UsuarioPortal = usuario_requerido):
+    return {**u.publico(), "portal_url": auth.url_portal(request)}
 
 
-class CambioClave(BaseModel):
-    actual: str
-    nueva: str
-
-
-@app.post("/api/yo/clave")
-def cambiar_mi_clave(datos: CambioClave, request: Request, u: Usuario = usuario_requerido,
-                     s: Session = Depends(get_session)):
-    if not auth.verificar_clave(datos.actual, u.clave_hash):
-        raise HTTPException(400, "La contraseña actual no es correcta.")
-    try:
-        auth.validar_clave_nueva(datos.nueva)
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from e
-    u.clave_hash = auth.hashear_clave(datos.nueva)
-    auth.cerrar_sesiones_de(s, u.id, salvo_token=request.cookies.get(auth.COOKIE))
-    s.commit()
-    return {"ok": True}
-
-
-class UsuarioNuevo(BaseModel):
-    usuario: str
-    nombre: str | None = None
-    clave: str
-    es_admin: bool = False
-
-
-class UsuarioCambio(BaseModel):
-    nombre: str | None = None
-    es_admin: bool | None = None
-    activo: bool | None = None
-    clave: str | None = None
-
-
-@app.get("/api/usuarios", dependencies=[admin_requerido])
-def listar_usuarios(s: Session = Depends(get_session)):
-    return [_usuario_publico(u) for u in s.scalars(select(Usuario).order_by(Usuario.usuario))]
-
-
-@app.post("/api/usuarios", dependencies=[admin_requerido])
-def crear_usuario(datos: UsuarioNuevo, s: Session = Depends(get_session)):
-    nombre = auth.normalizar_usuario(datos.usuario)
-    if not nombre:
-        raise HTTPException(400, "Falta el usuario.")
-    if s.scalar(select(Usuario).where(Usuario.usuario == nombre)):
-        raise HTTPException(400, f"Ya existe el usuario «{nombre}».")
-    try:
-        auth.validar_clave_nueva(datos.clave)
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from e
-    u = Usuario(usuario=nombre, nombre=(datos.nombre or "").strip() or None,
-                clave_hash=auth.hashear_clave(datos.clave), es_admin=datos.es_admin)
-    s.add(u)
-    s.commit()
-    return _usuario_publico(u)
-
-
-@app.patch("/api/usuarios/{usuario_id}")
-def cambiar_usuario(usuario_id: int, cambio: UsuarioCambio, yo_: Usuario = admin_requerido,
-                    s: Session = Depends(get_session)):
-    u = s.get(Usuario, usuario_id)
-    if not u:
-        raise HTTPException(404)
-    if u.id == yo_.id and (cambio.activo is False or cambio.es_admin is False):
-        raise HTTPException(400, "No podés desactivarte ni quitarte el rol de administrador a vos mismo.")
-    if cambio.nombre is not None:
-        u.nombre = cambio.nombre.strip() or None
-    if cambio.es_admin is not None:
-        u.es_admin = cambio.es_admin
-    if cambio.activo is not None:
-        u.activo = cambio.activo
-        if not u.activo:
-            auth.cerrar_sesiones_de(s, u.id)
-    if cambio.clave:
-        try:
-            auth.validar_clave_nueva(cambio.clave)
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from e
-        u.clave_hash = auth.hashear_clave(cambio.clave)
-        auth.cerrar_sesiones_de(s, u.id)
-    s.commit()
-    return _usuario_publico(u)
+@app.post("/api/logout")
+def logout(request: Request):
+    """Borra la cookie del portal: cierra la sesión en el portal y en todas las apps."""
+    r = JSONResponse({"ok": True, "portal_url": auth.url_portal(request)})
+    r.delete_cookie(auth.COOKIE, path="/", httponly=True, samesite="lax")
+    return r
 
 
 # --------------------------------------------------------------------------- páginas
 
 
 @app.get("/login")
-def pagina_login(request: Request, s: Session = Depends(get_session)):
-    if auth.usuario_de_request(request, s):
-        return RedirectResponse("/", status_code=303)
-    return FileResponse(STATIC / "login.html", headers=_NO_CACHE)
+def pagina_login(request: Request):
+    """El login es el del portal: quedó por si alguien tiene /login en favoritos."""
+    return RedirectResponse(auth.url_portal(request), status_code=303)
 
 
 @app.get("/")
-def index(request: Request, s: Session = Depends(get_session)):
-    if not auth.usuario_de_request(request, s):
-        return RedirectResponse("/login", status_code=303)
+def index(request: Request):
+    if not auth.usuario_de_request(request):
+        return RedirectResponse(auth.url_portal(request), status_code=303)
     return FileResponse(STATIC / "index.html", headers=_NO_CACHE)
 
 
