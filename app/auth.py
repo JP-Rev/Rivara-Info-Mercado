@@ -37,7 +37,7 @@ COOKIE = "rivara_he"
 
 @dataclass(frozen=True)
 class UsuarioPortal:
-    id: int
+    id: str  # en el portal es TEXT (UUID), no un número
     email: str
     nombre: str
     es_admin: bool
@@ -55,8 +55,8 @@ def _token_valido(token: str) -> dict | None:
     if not token or not config.JWT_SECRET:
         return None
     try:
-        # El portal (jsonwebtoken) firma `sub` como número; PyJWT >= 2.10 exige
-        # texto si lo verifica, así que esa verificación va apagada.
+        # `sub` es el id del usuario en el portal (un UUID). Por las dudas no se le
+        # exige tipo: PyJWT >= 2.10 rechaza un `sub` numérico si lo verifica.
         return jwt.decode(token, config.JWT_SECRET, algorithms=["HS256"],
                           options={"require": ["sub", "exp"], "verify_sub": False})
     except jwt.PyJWTError:
@@ -97,7 +97,7 @@ def _consultar_portal(token: str) -> UsuarioPortal | None:
     u = datos.get("usuario") or {}
     if not u.get("activo", True) or not any(_es_esta_app(a) for a in datos.get("apps") or []):
         return None
-    return UsuarioPortal(id=int(u["id"]), email=u.get("email") or "", nombre=u.get("nombre") or "",
+    return UsuarioPortal(id=str(u.get("id") or ""), email=u.get("email") or "", nombre=u.get("nombre") or "",
                          es_admin=bool(u.get("esAdmin")))
 
 
@@ -136,7 +136,7 @@ def usuario_de_request(request: Request) -> UsuarioPortal | None:
         return None
     if config.PORTAL_INTERNO_URL:
         return _usuario_por_portal(token)
-    return UsuarioPortal(id=int(payload["sub"]), email=payload.get("email") or "",
+    return UsuarioPortal(id=str(payload["sub"]), email=payload.get("email") or "",
                          nombre=payload.get("name") or "", es_admin=payload.get("role") == "ADMIN")
 
 

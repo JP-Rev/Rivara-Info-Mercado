@@ -150,13 +150,35 @@ def test_acceso_segun_apps_del_portal(monkeypatch):
     respuestas["r"] = None  # el portal dice que no tiene la app
     assert c.get("/api/yo").status_code == 401
     auth.limpiar_cache()
-    respuestas["r"] = auth.UsuarioPortal(id=9, email="b@x", nombre="B", es_admin=False)
+    respuestas["r"] = auth.UsuarioPortal(id="u-9", email="b@x", nombre="B", es_admin=False)
     assert c.get("/api/yo").json()["es_admin"] is False  # el rol vivo del portal manda
     assert c.get("/api/configuracion").status_code == 403
     respuestas["r"] = auth.PortalNoResponde("caído")
     assert c.get("/api/yo").status_code == 200  # cacheado
     auth.limpiar_cache()
     assert c.get("/api/yo").status_code == 503
+    auth.limpiar_cache()
+
+
+def test_respuesta_real_del_portal_con_id_uuid(monkeypatch):
+    """/api/auth/me del portal: el id del usuario es un UUID (texto)."""
+    import io, json
+    from app import auth, config
+    cuerpo = {"usuario": {"id": "6f1c2b0e-1d2a-4c5b-9e8f-0a1b2c3d4e5f", "email": "jp@rivara.com.ar", "nombre": "JP",
+                          "esAdmin": True, "activo": True},
+              "apps": [{"id": "info-mercado", "nombre": "Info Mercado", "puerto": 1014, "url": None}], "nav": []}
+
+    class R(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+
+    monkeypatch.setattr(config, "PORTAL_INTERNO_URL", "http://portal")
+    monkeypatch.setattr(auth.urllib.request, "urlopen", lambda req, timeout: R(json.dumps(cuerpo).encode()))
+    auth.limpiar_cache()
+    c = cliente_portal(app, sub="6f1c2b0e-1d2a-4c5b-9e8f-0a1b2c3d4e5f")
+    yo = c.get("/api/yo").json()
+    assert yo["id"] == cuerpo["usuario"]["id"] and yo["es_admin"] is True
+    assert c.get("/").status_code == 200
     auth.limpiar_cache()
 
 
