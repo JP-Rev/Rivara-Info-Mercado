@@ -192,9 +192,9 @@
             <input id="cg-q" type="search" autocomplete="off" spellcheck="false" placeholder="Buscar: empresa, contacto, localidad, observación…" aria-label="Buscar compradores">
           </label>
           <div class="cg-filtros-fila">
-            <div class="est-seg est-seg--granos" id="cg-granos" role="group" aria-label="Grano"></div>
-            <div class="est-seg" id="cg-tipos" role="group" aria-label="Tipo"></div>
-          </div>
+          <div class="rv-campo"><label for="cg-grano">Grano</label><select class="rv-select" id="cg-grano"></select></div>
+          <div class="rv-campo"><label for="cg-tipo">Tipo</label><select class="rv-select" id="cg-tipo">
+            <option value="todos">Todos</option><option value="compradores">Compradores</option><option value="corredores">Corredores</option></select></div>
           <div class="rv-campo md-dest-campo cg-ubic-campo">
             <label for="cg-ubic">Ubicación</label>
             <div class="md-dest-caja" id="cg-ubic-caja">
@@ -203,6 +203,7 @@
                 role="combobox" aria-expanded="false" aria-controls="cg-ubic-sug" aria-autocomplete="list">
             </div>
             <ul class="md-sug oculto" id="cg-ubic-sug" role="listbox"></ul>
+          </div>
           </div>
           <div class="cg-resumen"><span class="rv-meta" id="cg-conteo" aria-live="polite"></span>
             <button type="button" class="md-dest-limpiar oculto" id="cg-limpiar">Limpiar filtros</button></div>

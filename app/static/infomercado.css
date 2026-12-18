@@ -735,8 +735,8 @@ pre.im-original {
 /* ---- Compradores de granos ---- */
 .cg-filtros { display: flex; flex-direction: column; gap: 14px; }
 .cg-buscar { width: 100%; max-width: none; }
-.cg-filtros-fila { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.cg-ubic-campo { position: relative; max-width: 520px; }
+.cg-filtros-fila { display: grid; grid-template-columns: minmax(160px, 220px) minmax(200px, 260px) minmax(240px, 1fr); gap: 12px; align-items: start; }
+.cg-ubic-campo { position: relative; }
 .cg-resumen { display: flex; align-items: center; gap: 12px; min-height: 20px; }
 .cg-tabla td { vertical-align: top; }
 .cg-empresa { min-width: 150px; }
@@ -774,5 +774,6 @@ pre.im-original {
   .im-tarjetas.cg-tabla .cg-obs { padding: 8px 10px; border-radius: var(--rv-r-sm); background: var(--rv-bg); }
   .im-tarjetas.cg-tabla td.cg-vacio { text-align: center; }
   .cg-form-fila { grid-template-columns: 1fr; }
-  .cg-ubic-campo { max-width: none; }
+  .cg-filtros-fila { grid-template-columns: 1fr 1fr; }
+  .cg-filtros-fila > .cg-ubic-campo { grid-column: 1 / -1; }
 }

@@ -2,9 +2,9 @@
 // Usa $, $$, esc, api, avisar, fallo, icono y yo de index.html.
 (() => {
   let lista = [], granos = [], cargado = false;
-  const F = { q: "", granos: [], tipo: "todos", ubic: [] };  // ubic: [{clave, nombre}]
-  try { Object.assign(F, JSON.parse(localStorage.getItem("cg-filtros") || "{}")); } catch { /* sin storage */ }
-  const guardarF = () => { try { localStorage.setItem("cg-filtros", JSON.stringify(F)); } catch { /* sin storage */ } };
+  // Siempre arranca sin filtros: se ven todos.
+  const F = { q: "", grano: "", tipo: "todos", ubic: [] };  // ubic: [{clave, nombre}]
+  const guardarF = () => {};
   const esAdmin = () => !!(yo && yo.es_admin);
 
   // Sin acentos ni mayúsculas, signos como espacio: "Cañuelas" → "canuelas".
@@ -31,7 +31,7 @@
     const ub = new Set(F.ubic.map((x) => x.clave));
     return lista.filter((c) =>
       (!F.q || coincide(c._t, F.q))
-      && (!F.granos.length || c.granos.some((g) => F.granos.includes(g)))
+      && (!F.grano || c.granos.includes(F.grano))
       && (F.tipo === "todos" || (F.tipo === "corredores") === esCorredor(c))
       && (!ub.size || c._loc.some((l) => ub.has(l.clave))));
   }
@@ -73,11 +73,10 @@
   }
 
   function pintarFiltros() {
-    $("#cg-granos").innerHTML = `<button type="button" data-g="" aria-pressed="${!F.granos.length}">Todos</button>` +
+    $("#cg-grano").innerHTML = '<option value="">Todos los granos</option>' +
       granos.filter((g) => lista.some((c) => c.granos.includes(g)))
-        .map((g) => `<button type="button" data-g="${esc(g)}" aria-pressed="${F.granos.includes(g)}">${esc(g)}</button>`).join("");
-    $("#cg-tipos").innerHTML = [["todos", "Todos"], ["compradores", "Compradores"], ["corredores", "Corredores"]]
-      .map(([v, n]) => `<button type="button" data-t="${v}" aria-pressed="${F.tipo === v}">${n}</button>`).join("");
+        .map((g) => `<option value="${esc(g)}"${F.grano === g ? " selected" : ""}>${esc(g)}</option>`).join("");
+    $("#cg-tipo").value = F.tipo;
     $("#cg-ubic-chips").innerHTML = F.ubic.map((x) =>
       `<span class="rv-chip md-dest-chip">${esc(x.nombre)}<button type="button" data-quitar="${esc(x.clave)}" aria-label="Quitar ${esc(x.nombre)}">×</button></span>`).join("");
   }
@@ -85,7 +84,7 @@
   function pintar() {
     pintarFiltros();
     const filas = filtrar();
-    const hay = F.q || F.granos.length || F.tipo !== "todos" || F.ubic.length;
+    const hay = F.q || F.grano || F.tipo !== "todos" || F.ubic.length;
     $("#cg-limpiar").classList.toggle("oculto", !hay);
     $("#cg-conteo").textContent = !lista.length ? "" : hay ? `${filas.length} de ${lista.length}` : `${lista.length} en la agenda`;
     $("#cg-th-acc").classList.toggle("oculto", !esAdmin());
@@ -110,15 +109,9 @@
   let espera = null;
   const leerQ = () => { clearTimeout(espera); F.q = $("#cg-q").value.trim(); guardarF(); };
   $("#cg-q").oninput = () => { clearTimeout(espera); espera = setTimeout(() => { leerQ(); pintar(); }, 120); };
-  $("#cg-granos").onclick = (e) => {
-    const b = e.target.closest("button[data-g]"); if (!b) return;
-    const g = b.dataset.g;
-    leerQ();
-    F.granos = !g ? [] : F.granos.includes(g) ? F.granos.filter((x) => x !== g) : [...F.granos, g];
-    guardarF(); pintar();
-  };
-  $("#cg-tipos").onclick = (e) => { const b = e.target.closest("button[data-t]"); if (!b) return; leerQ(); F.tipo = b.dataset.t; guardarF(); pintar(); };
-  $("#cg-limpiar").onclick = () => { Object.assign(F, { q: "", granos: [], tipo: "todos", ubic: [] }); $("#cg-q").value = ""; guardarF(); pintar(); };
+  $("#cg-grano").onchange = () => { leerQ(); F.grano = $("#cg-grano").value; pintar(); };
+  $("#cg-tipo").onchange = () => { leerQ(); F.tipo = $("#cg-tipo").value; pintar(); };
+  $("#cg-limpiar").onclick = () => { Object.assign(F, { q: "", grano: "", tipo: "todos", ubic: [] }); $("#cg-q").value = ""; guardarF(); pintar(); };
 
   // Ubicación: autocompletar con varias elegidas a la vez (como Destinos en Mercado diario).
   function todasLasUbic() {
