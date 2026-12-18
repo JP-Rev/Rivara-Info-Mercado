@@ -73,6 +73,13 @@ def migrar() -> None:
         if "editado" not in columnas:
             con.execute(text("ALTER TABLE mensajes ADD COLUMN editado BOOLEAN NOT NULL DEFAULT 0"))
 
+    columnas_ref = {c["name"] for c in inspect(engine).get_columns("destinos_referencia")}
+    with engine.begin() as con:
+        if "manual" not in columnas_ref:
+            con.execute(text("ALTER TABLE destinos_referencia ADD COLUMN manual BOOLEAN NOT NULL DEFAULT 0"))
+        if "criterio" not in columnas_ref:
+            con.execute(text("ALTER TABLE destinos_referencia ADD COLUMN criterio TEXT"))
+
     _migrar_cotizaciones_a_fijar()
 
 

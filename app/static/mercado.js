@@ -47,7 +47,7 @@
       <td class="rv-num md-num md-ant"${l(1)}>${pesos(f.precio_anterior)}</td>
       <td class="rv-num md-num md-hoy"${l(2)}>${pesos(f.precio)}</td>
       <td class="rv-num md-num md-c-dif"${l(3)}>${difHtml(f.diferencia)}</td>
-      <td class="rv-num md-num md-c-km"${l(4)}>${f.km ?? "–"}</td>
+      <td class="rv-num md-num md-c-km${f.criterio ? " md-km-criterio" : ""}"${l(4)}${f.criterio ? ` title="${esc(f.criterio)}"` : ""}>${f.km ?? "–"}</td>
       <td class="rv-num md-num md-c-flete"${l(5)}>${pesos(f.flete)}</td>
       <td class="rv-num md-num md-neto-origen"${l(6)}>${pesos(f.neto)}</td>
       <td class="rv-num md-num md-c-com"${l(7)}>${pesos(f.comision)}</td>
@@ -182,7 +182,8 @@
       sinRef.textContent = "Faltan los km de los destinos y el tarifario: un administrador los carga subiendo la planilla en Configuración → Mercado diario. Mientras tanto se ven solo los precios.";
       sinRef.className = "rv-nota rv-nota--error";
     } else if (d.sin_referencia.length) {
-      sinRef.textContent = `Sin km en la planilla (no se calcula el flete): ${d.sin_referencia.join(", ")}.`;
+      sinRef.textContent = `Sin km en la planilla (no se calcula el flete): ${d.sin_referencia.join(", ")}.`
+        + (yo?.es_admin ? " Se pueden cargar en Configuración → Destinos con km cargados a mano." : "");
       sinRef.className = "rv-nota rv-nota--info";
     } else sinRef.classList.add("oculto");
     let gl = "";
@@ -271,7 +272,51 @@
   }
   const errorMd = (t) => { $("#md-cfg-error").textContent = t; $("#md-cfg-error").classList.remove("oculto"); };
 
+  // ---- Destinos con km cargados a mano ----
+  let dmEditando = null, dmLista = [];
+  const TIPO_DM = { exportacion: "Exportación", interno: "Consumo interno" };
+  function pintarDm() {
+    $("#dm-chip").textContent = dmLista.length ? `${dmLista.length} ${dmLista.length === 1 ? "destino" : "destinos"}` : "Ninguno";
+    $("#dm-lista").innerHTML = dmLista.length ? dmLista.map((d) => `<tr>
+      <td><strong>${esc(d.nombre)}</strong></td><td class="rv-num">${num(d.km)}</td><td>${TIPO_DM[d.tipo] || esc(d.tipo)}</td>
+      <td class="dm-c-criterio">${esc(d.criterio) || nada}</td>
+      <td class="dm-acc" data-l=""><button type="button" class="rv-btn rv-btn--fantasma dm-editar" data-id="${d.id}" aria-label="Editar ${esc(d.nombre)}" title="Editar">${icono("lapiz", 16)}</button>
+        <button type="button" class="rv-btn rv-btn--fantasma dm-quitar tf-peligro" data-id="${d.id}" aria-label="Borrar ${esc(d.nombre)}" title="Borrar">${icono("papelera", 16)}</button></td></tr>`).join("")
+      : '<tr><td colspan="5" class="rv-meta">Todavía no hay destinos cargados a mano.</td></tr>';
+    $$(".dm-editar").forEach((b) => b.onclick = () => dmEditar(dmLista.find((d) => d.id === Number(b.dataset.id))));
+    $$(".dm-quitar").forEach((b) => b.onclick = async () => {
+      const d = dmLista.find((x) => x.id === Number(b.dataset.id));
+      if (!confirm(`¿Borrar «${d.nombre}» (${d.km} km)?`)) return;
+      try { await api(`/api/mercado-diario/destinos/${d.id}`, { method: "DELETE" }); avisar("Destino borrado."); if (dmEditando?.id === d.id) dmEditar(null); cargarDm(); } catch (e) { fallo(e); }
+    });
+  }
+  function dmEditar(d) {
+    dmEditando = d || null;
+    $("#dm-nombre").value = d?.nombre || ""; $("#dm-km").value = d?.km ?? ""; $("#dm-tipo").value = d?.tipo || "exportacion"; $("#dm-criterio").value = d?.criterio || "";
+    $("#dm-titulo").textContent = d ? `Editar «${d.nombre}»` : "Agregar destino";
+    $("#dm-guardar").textContent = d ? "Guardar cambios" : "Agregar";
+    $("#dm-cancelar").classList.toggle("oculto", !d);
+    $("#dm-error").classList.add("oculto");
+    if (d) $("#dm-nombre").focus();
+  }
+  async function cargarDm() {
+    try { dmLista = await api("/api/mercado-diario/destinos"); pintarDm(); } catch (e) { fallo(e); }
+  }
+  $("#dm-cancelar").onclick = () => dmEditar(null);
+  $("#dm-form").onsubmit = async (e) => {
+    e.preventDefault();
+    if ($("#dm-km").value.trim() === "") { $("#dm-error").textContent = "Faltan los km."; $("#dm-error").classList.remove("oculto"); return; }
+    const cuerpo = { nombre: $("#dm-nombre").value, km: Number($("#dm-km").value), tipo: $("#dm-tipo").value, criterio: $("#dm-criterio").value };
+    try {
+      await api(dmEditando ? `/api/mercado-diario/destinos/${dmEditando.id}` : "/api/mercado-diario/destinos",
+        { method: dmEditando ? "PUT" : "POST", json: cuerpo });
+      avisar(dmEditando ? "Destino actualizado." : `«${cuerpo.nombre.trim()}» agregado.`);
+      dmEditar(null); cargarDm();
+    } catch (ex) { $("#dm-error").textContent = ex.message; $("#dm-error").classList.remove("oculto"); }
+  };
+
   window.cargarMercadoCfg = async () => {
+    cargarDm();
     $("#md-cfg-error").classList.add("oculto");
     try { pintarCfg(await api("/api/mercado-diario/referencias")); } catch (e) { errorMd(e.message); }
   };

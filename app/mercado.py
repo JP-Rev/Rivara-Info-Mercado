@@ -51,6 +51,7 @@ def ajustes(s: Session) -> dict:
         "importado": leer(s, "mercado_importado"),
         "tarifas": [n for n, in s.execute(select(Tarifa.nombre).group_by(Tarifa.nombre).order_by(Tarifa.nombre))],
         "destinos": s.scalar(select(func.count()).select_from(DestinoReferencia)) or 0,
+        "manuales": s.scalar(select(func.count()).select_from(DestinoReferencia).where(DestinoReferencia.manual)) or 0,
     }
 
 
@@ -82,6 +83,63 @@ def cambiar_ajustes(s: Session, comision_pct=None, tc=None, origen=None, tarifa=
         if not s.scalar(select(func.count()).select_from(Tarifa).where(Tarifa.nombre == tarifa)):
             raise ReferenciaError("Esa tarifa no está cargada.")
         guardar(s, "mercado_tarifa", tarifa)
+
+
+# --------------------------------------------------------------------------- destinos cargados a mano
+
+def referencias_por_clave(s: Session, grano: str | None) -> dict[str, DestinoReferencia]:
+    """La referencia de cada destino: primero la cargada a mano, después la del
+    grano, después la que vale para todos y, si no, la de otro grano."""
+    refs: dict[str, DestinoReferencia] = {}
+    todas = s.scalars(select(DestinoReferencia))
+    for r in sorted(todas, key=lambda r: (not r.manual, r.grano != grano, r.grano is not None, r.id)):
+        refs.setdefault(r.clave, r)
+    return refs
+
+
+def _manual_publico(r: DestinoReferencia) -> dict:
+    return {"id": r.id, "nombre": r.nombre, "clave": r.clave, "km": r.km, "tipo": r.tipo, "criterio": r.criterio}
+
+
+def destinos_manuales(s: Session) -> list[dict]:
+    filas = s.scalars(select(DestinoReferencia).where(DestinoReferencia.manual))
+    return [_manual_publico(r) for r in sorted(filas, key=lambda r: r.clave)]
+
+
+def guardar_destino_manual(s: Session, nombre: str, km: int, tipo: str, criterio: str | None = None,
+                           rid: int | None = None) -> dict:
+    nombre = re.sub(r"\s+", " ", nombre or "").strip()
+    if not nombre:
+        raise ReferenciaError("Falta el destino.")
+    if not 0 <= km <= 3000:
+        raise ReferenciaError("Los km van de 0 a 3000.")
+    if tipo not in ("interno", "exportacion"):
+        raise ReferenciaError("El tipo es 'interno' o 'exportacion'.")
+    clave = clave_destino(nombre)[:120]
+    otro = s.scalar(select(DestinoReferencia).where(DestinoReferencia.manual, DestinoReferencia.clave == clave,
+                                                    DestinoReferencia.id != (rid or -1)))
+    if otro:
+        raise ReferenciaError(f"«{nombre}» ya está cargado como «{otro.nombre}».")
+    if rid is None:
+        r = DestinoReferencia(manual=True, grano=None)
+        s.add(r)
+    else:
+        r = s.get(DestinoReferencia, rid)
+        if r is None or not r.manual:
+            raise LookupError
+    r.nombre, r.clave, r.km, r.tipo = nombre[:120], clave, int(km), tipo
+    r.criterio = (criterio or "").strip() or None
+    s.commit()
+    return _manual_publico(r)
+
+
+def borrar_destino_manual(s: Session, rid: int) -> bool:
+    r = s.get(DestinoReferencia, rid)
+    if r is None or not r.manual:
+        return False
+    s.delete(r)
+    s.commit()
+    return True
 
 
 # --------------------------------------------------------------------------- nombres
@@ -258,7 +316,7 @@ def importar_xlsx(s: Session, datos: bytes, archivo: str = "") -> dict:
     tarifas = {n: v for n, v in tarifas.items() if n not in descartadas(s)}  # las borradas a mano no vuelven
     if not tarifas and not de_pdf:
         raise ReferenciaError("Todas las tarifas de la planilla están borradas en la app.")
-    s.execute(delete(DestinoReferencia))
+    s.execute(delete(DestinoReferencia).where(DestinoReferencia.manual.is_(False)))  # los cargados a mano quedan
     s.execute(delete(Tarifa).where(Tarifa.nombre.not_in(de_pdf)) if de_pdf else delete(Tarifa))
     s.add_all(DestinoReferencia(**d) for d in destinos)
     for nombre, valores in tarifas.items():
@@ -513,10 +571,7 @@ def calcular(s: Session, grano: str | None = None, fecha: date | None = None, so
 
     # Primero la fila del grano; si la plaza solo está cargada para otro grano,
     # sirven sus km (se marca en la fila).
-    todas = list(s.scalars(select(DestinoReferencia).order_by(DestinoReferencia.id)))
-    refs: dict[str, DestinoReferencia] = {}
-    for r in sorted(todas, key=lambda r: (r.grano != grano, r.grano is not None, r.id)):
-        refs.setdefault(r.clave, r)
+    refs = referencias_por_clave(s, grano)
     flete = _Flete(s, aj["tarifa"])
     com = aj["comision_pct"] / 100
     valor_tc = tc[1] if tc else None
@@ -535,7 +590,7 @@ def calcular(s: Session, grano: str | None = None, fecha: date | None = None, so
             "tipo": ref.tipo if ref else "sin_referencia",
             "referencia": ref.nombre if ref else None,
             "referencia_de_otro_grano": bool(ref and ref.grano not in (grano, None)),
-            "km": ref.km if ref else None, "flete": None, "neto": None, "comision": None,
+            "km": ref.km if ref else None, "criterio": ref.criterio if ref else None, "flete": None, "neto": None, "comision": None,
             "neto_productor": None, "usd_bruto": None, "usd_neto": None, "desc_vs_mejor": None,
             "corredor": mejor["corredor"] if mejor else None,
             "moneda_original": mejor["moneda"] if mejor else None,

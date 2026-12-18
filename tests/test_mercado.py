@@ -266,3 +266,42 @@ def test_borrar_tarifas_y_que_la_planilla_no_las_traiga_de_nuevo():
         mercado.importar_xlsx(s, _planilla(), "seguimiento.xlsx")
         mercado.cambiar_ajustes(s, tarifa="Nueva")
         s.commit()
+
+
+def test_destinos_cargados_a_mano():
+    """Mandan sobre la planilla, valen para todo grano y subir la planilla no los borra."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from conftest import cliente_portal
+    admin, lector = cliente_portal(app, sub="a", role="ADMIN"), cliente_portal(app, sub="l")
+    with SessionLocal() as s:
+        mercado.importar_xlsx(s, _planilla(), "prueba.xlsx")
+        _cot(s, datetime(2017, 5, 2, 10), "Puerto Uno/Dos", 9000)
+        _cot(s, datetime(2017, 5, 2, 10), "Rosario", 9000)
+        s.commit()
+    assert lector.get("/api/mercado-diario/destinos").status_code == 403
+    assert TestClient(app).post("/api/mercado-diario/destinos", json={"nombre": "X", "km": 1}).status_code == 401
+    alta = {"nombre": " Puerto  Uno/Dos ", "km": 120, "tipo": "exportacion", "criterio": "se toma el más lejano"}
+    d = admin.post("/api/mercado-diario/destinos", json=alta).json()
+    assert d["nombre"] == "Puerto Uno/Dos" and d["km"] == 120
+    assert admin.post("/api/mercado-diario/destinos", json={**alta, "nombre": "puerto uno/dos"}).status_code == 422
+    assert admin.post("/api/mercado-diario/destinos", json={**alta, "tipo": "otro"}).status_code == 422
+    assert admin.post("/api/mercado-diario/destinos", json={**alta, "nombre": "Z", "km": -1}).status_code == 422
+    ros = admin.post("/api/mercado-diario/destinos", json={"nombre": "Rosario", "km": 290, "tipo": "exportacion"}).json()
+
+    def filas():
+        with SessionLocal() as s:
+            r = mercado.calcular(s, "Girasol", date(2017, 5, 2))
+        return {f["destino"]: f for g in r["grupos"] for f in g["filas"]}
+
+    f = filas()
+    assert (f["Puerto Uno/Dos"]["km"], f["Puerto Uno/Dos"]["tipo"], f["Puerto Uno/Dos"]["criterio"]) == (120, "exportacion", "se toma el más lejano")
+    assert f["Rosario"]["km"] == 290  # la planilla dice 300: manda el cargado a mano
+    with SessionLocal() as s:
+        mercado.importar_xlsx(s, _planilla(), "prueba.xlsx")
+    assert len(admin.get("/api/mercado-diario/destinos").json()) == 2
+    assert admin.put(f"/api/mercado-diario/destinos/{d['id']}", json={**alta, "km": 130}).json()["km"] == 130
+    assert admin.delete(f"/api/mercado-diario/destinos/{ros['id']}").json() == {"ok": True}
+    assert filas()["Rosario"]["km"] == 300
+    assert admin.delete(f"/api/mercado-diario/destinos/{ros['id']}").status_code == 404
+    admin.delete(f"/api/mercado-diario/destinos/{d['id']}")

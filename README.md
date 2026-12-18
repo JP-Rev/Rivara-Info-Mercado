@@ -225,6 +225,17 @@ Los nombres se cruzan con los alias del parser ("C CASARES" = "Carlos
 Casares"; "ARECO 1"/"CHIVILCOY 2" caen en la plaza). Los destinos de las
 cotizaciones que no están en la planilla aparecen como *Sin referencia*.
 
+**Destinos con km cargados a mano** (Configuración, solo administradores): destino,
+km, tipo (exportación o consumo interno) y un criterio opcional que explica de dónde
+sale el km (por ejemplo, para «Lima/Ramallo» se toma la distancia más lejana).
+- Sirven para destinos compuestos o que no están en la planilla.
+- Valen para todos los granos y mandan sobre la planilla si trae el mismo destino.
+- Subir la planilla no los borra.
+- El nombre se cruza igual que el resto, así que hay que escribirlo como aparece en
+  Mercado diario.
+- En Mercado diario, el km de esos destinos aparece subrayado y muestra el criterio
+  al pasar el mouse.
+
 ## Estadísticas
 
 Menú *Estadísticas* (todos los usuarios): por grano, moneda y período (último mes a

@@ -768,6 +768,36 @@ async def importar_referencias_mercado(archivo: UploadFile = File(...), s: Sessi
     return {**res, "ajustes": mercado.ajustes(s)}
 
 
+class DestinoManual(BaseModel):
+    nombre: str
+    km: int
+    tipo: str = "exportacion"
+    criterio: str | None = None
+
+
+@app.get("/api/mercado-diario/destinos", dependencies=[admin_requerido])
+def ver_destinos_manuales(s: Session = Depends(get_session)):
+    return mercado.destinos_manuales(s)
+
+
+@app.post("/api/mercado-diario/destinos", dependencies=[admin_requerido])
+@app.put("/api/mercado-diario/destinos/{rid}", dependencies=[admin_requerido])
+def guardar_destino_manual(d: DestinoManual, rid: int | None = None, s: Session = Depends(get_session)):
+    try:
+        return mercado.guardar_destino_manual(s, d.nombre, d.km, d.tipo, d.criterio, rid)
+    except mercado.ReferenciaError as e:
+        raise HTTPException(422, str(e)) from None
+    except LookupError:
+        raise HTTPException(404, "No existe ese destino.") from None
+
+
+@app.delete("/api/mercado-diario/destinos/{rid}", dependencies=[admin_requerido])
+def borrar_destino_manual(rid: int, s: Session = Depends(get_session)):
+    if not mercado.borrar_destino_manual(s, rid):
+        raise HTTPException(404, "No existe ese destino.")
+    return {"ok": True}
+
+
 @app.post("/api/dolar/actualizar", dependencies=[admin_requerido])
 def actualizar_dolar(s: Session = Depends(get_session)):
     """Consulta el BNA ahora, fuera del horario."""

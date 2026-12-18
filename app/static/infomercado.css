@@ -777,3 +777,15 @@ pre.im-original {
   .cg-filtros-fila { grid-template-columns: 1fr 1fr; }
   .cg-filtros-fila > .cg-ubic-campo { grid-column: 1 / -1; }
 }
+
+/* ---- Destinos con km cargados a mano (Configuración) ---- */
+.dm-tabla-caja { box-shadow: none; border: 1px solid var(--rv-tint-borde); border-radius: 14px; }
+.dm-c-criterio { color: var(--rv-texto-2); font-size: 13px; max-width: 360px; }
+.dm-acc { white-space: nowrap; width: 1%; }
+.dm-acc .rv-btn { padding: 6px 8px; min-height: 0; }
+.dm-form { display: flex; flex-direction: column; gap: 10px; }
+.dm-form h4 { margin: 4px 0 0; }
+.dm-campos { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 90px) minmax(0, 1fr); gap: 12px; }
+.dm-campos .dm-criterio { grid-column: 1 / -1; }
+.md-km-criterio { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+@media (max-width: 640px) { .dm-campos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .dm-campos > .rv-campo:first-child { grid-column: 1 / -1; } }

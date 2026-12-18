@@ -151,14 +151,11 @@ def localidades(s: Session, grano: str, moneda: str, desde: datetime | None, hoy
     from bisect import bisect_right
 
     from . import mercado
-    from .models import DestinoReferencia
 
     aj = mercado.ajustes(s)
     metrica = metrica if metrica in METRICAS else "neto"
     nombres_metricas = [{"clave": k, "nombre": v.format(origen=aj["origen"])} for k, v in METRICAS.items()]
-    refs: dict = {}
-    for r in sorted(s.scalars(select(DestinoReferencia)), key=lambda r: (r.grano != grano, r.grano is not None, r.id)):
-        refs.setdefault(r.clave, r)
+    refs = mercado.referencias_por_clave(s, grano)
     flete = mercado._Flete(s, aj["tarifa"])
     com = aj["comision_pct"] / 100
     dolares = _dolares(s, desde.date() if desde else None, hoy, aj["tc"])

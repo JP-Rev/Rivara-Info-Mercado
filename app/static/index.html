@@ -481,6 +481,34 @@
           </div>
         </form>
 
+        <div class="rv-card im-form" id="dm-card">
+          <div class="im-cfg-cab">
+            <h3>Destinos con km cargados a mano</h3>
+            <span class="rv-chip rv-chip--neutro" id="dm-chip">…</span>
+          </div>
+          <p class="rv-meta">Para los destinos que la planilla no tiene (o que conviene fijar a mano, como «Lima/Ramallo»). Valen para todos los granos, mandan sobre la planilla y no se borran al subirla. El nombre tiene que ser como aparece en Mercado diario.</p>
+          <div class="im-tabla dm-tabla-caja">
+            <table class="rv-tabla im-tarjetas dm-tabla">
+              <thead><tr><th>Destino</th><th class="rv-num">Km</th><th>Tipo</th><th>Criterio</th><th></th></tr></thead>
+              <tbody id="dm-lista"></tbody>
+            </table>
+          </div>
+          <form class="dm-form" id="dm-form" novalidate>
+            <h4 id="dm-titulo">Agregar destino</h4>
+            <div class="dm-campos">
+              <div class="rv-campo"><label for="dm-nombre">Destino</label><input class="rv-input" id="dm-nombre" maxlength="120" autocomplete="off" placeholder="Ej.: Lima/Ramallo"></div>
+              <div class="rv-campo"><label for="dm-km">Km</label><input class="rv-input rv-num" id="dm-km" type="number" min="0" max="3000" step="1" inputmode="numeric"></div>
+              <div class="rv-campo"><label for="dm-tipo">Tipo</label><select class="rv-select" id="dm-tipo"><option value="exportacion">Exportación</option><option value="interno">Consumo interno</option></select></div>
+              <div class="rv-campo dm-criterio"><label for="dm-criterio">Criterio <small>(opcional)</small></label><input class="rv-input" id="dm-criterio" maxlength="300" autocomplete="off" placeholder="Ej.: se toma Alvear por cercanía a la planta"></div>
+            </div>
+            <p class="rv-nota rv-nota--error oculto" id="dm-error" role="alert"></p>
+            <div class="im-acciones">
+              <button type="button" class="rv-btn rv-btn--secundario oculto" id="dm-cancelar">Cancelar</button>
+              <button type="submit" class="rv-btn rv-btn--primario" id="dm-guardar">Agregar</button>
+            </div>
+          </form>
+        </div>
+
         <form class="rv-card im-form" id="f-cfg">
           <h3>Avisos por mail</h3>
           <p class="rv-meta">La conexión se controla <strong>una vez por hora, todo el día</strong>. Si se cae, se confirma cada 10 minutos y, si sigue caída unos 20 minutos, se manda un mail; otro <strong>cuando vuelve</strong>. Además, un informe periódico con el estado, esté conectado o no.</p>

@@ -157,6 +157,10 @@ class DestinoReferencia(Base):
     tipo: Mapped[str] = mapped_column(String(20))              # interno | exportacion
     km: Mapped[int | None] = mapped_column(Integer)
     comprador: Mapped[str | None] = mapped_column(String(120))
+    # Cargado a mano en Configuración (no viene de la planilla): subir la planilla
+    # no lo borra, y si la planilla trae el mismo destino, manda este.
+    manual: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    criterio: Mapped[str | None] = mapped_column(Text)  # de dónde sale el km
 
 
 class Tarifa(Base):
