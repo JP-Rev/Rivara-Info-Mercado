@@ -34,6 +34,9 @@
       <button type="button" class="rv-nav-item" data-vista="tarifario">
         <span data-icono="camion" data-tamano="21"></span><span class="pt-nav-label">Tarifario</span>
       </button>
+      <button type="button" class="rv-nav-item" data-vista="compradores">
+        <span data-icono="edificio" data-tamano="21"></span><span class="pt-nav-label">Compradores de granos</span>
+      </button>
       <button type="button" class="rv-nav-item" data-vista="estadisticas">
         <span data-icono="tendencia" data-tamano="21"></span><span class="pt-nav-label">Estadísticas</span>
       </button>
@@ -175,6 +178,50 @@
       </section>
 
       <!-- TARIFARIO -->
+      <!-- COMPRADORES DE GRANOS -->
+      <section class="pt-columna oculto" data-seccion="compradores">
+        <div class="pt-titulo">
+          <h2>Compradores de granos</h2>
+          <div class="pt-titulo-acciones">
+            <button type="button" class="rv-btn rv-btn--primario solo-admin oculto" id="cg-nuevo"><span data-icono="mas" data-tamano="17"></span>Agregar</button>
+          </div>
+        </div>
+        <div class="rv-card cg-filtros">
+          <label class="rv-buscador cg-buscar">
+            <span data-icono="lupa" data-tamano="18"></span>
+            <input id="cg-q" type="search" autocomplete="off" spellcheck="false" placeholder="Buscar: empresa, contacto, localidad, observación…" aria-label="Buscar compradores">
+          </label>
+          <div class="cg-filtros-fila">
+            <div class="est-seg est-seg--granos" id="cg-granos" role="group" aria-label="Grano"></div>
+            <div class="est-seg" id="cg-tipos" role="group" aria-label="Tipo"></div>
+          </div>
+          <div class="rv-campo md-dest-campo cg-ubic-campo">
+            <label for="cg-ubic">Ubicación</label>
+            <div class="md-dest-caja" id="cg-ubic-caja">
+              <span class="md-dest-chips" id="cg-ubic-chips"></span>
+              <input id="cg-ubic" type="text" autocomplete="off" spellcheck="false" placeholder="Todas · escribí para buscar"
+                role="combobox" aria-expanded="false" aria-controls="cg-ubic-sug" aria-autocomplete="list">
+            </div>
+            <ul class="md-sug oculto" id="cg-ubic-sug" role="listbox"></ul>
+          </div>
+          <div class="cg-resumen"><span class="rv-meta" id="cg-conteo" aria-live="polite"></span>
+            <button type="button" class="md-dest-limpiar oculto" id="cg-limpiar">Limpiar filtros</button></div>
+        </div>
+        <div class="cg-lista" id="cg-lista"></div>
+
+        <details class="rv-card tf-desplegable solo-admin oculto" id="cg-admin">
+          <summary><span><span data-icono="engranaje" data-tamano="18"></span> Configuración</span><span class="tf-flecha" aria-hidden="true">▾</span></summary>
+          <div class="tf-desplegable-cuerpo">
+            <form class="tf-bloque" id="cg-f-importar" novalidate>
+              <h4>Importar planilla (xlsx)</h4>
+              <p class="rv-meta">La planilla «Listado de Compradores» con las columnas Empresa, Ubicación, Contacto 1, Contacto 2, Grano y Observaciones. Las empresas que ya están se actualizan y las nuevas se agregan; no se borra ninguna.</p>
+              <div class="rv-campo"><label for="cg-xlsx">Archivo xlsx</label><input class="rv-input" type="file" id="cg-xlsx" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
+              <div class="im-acciones"><button type="submit" class="rv-btn rv-btn--primario" id="cg-b-importar">Importar</button></div>
+            </form>
+          </div>
+        </details>
+      </section>
+
       <section class="pt-columna oculto" data-seccion="tarifario">
         <div class="pt-titulo"><h2>Tarifario</h2></div>
         <div class="tf-dos">
@@ -459,6 +506,29 @@
   </div>
 </div>
 
+<!-- Alta / edición de un comprador (admin) -->
+<div class="rv-capa oculto" id="capa-cg" role="dialog" aria-modal="true" aria-labelledby="cg-d-titulo">
+  <form class="rv-dialogo cg-dialogo" id="cg-form" novalidate>
+    <h3 id="cg-d-titulo">Agregar comprador</h3>
+    <div class="cg-form-fila">
+      <div class="rv-campo"><label for="cg-empresa">Empresa / corredor</label><input class="rv-input" id="cg-empresa" maxlength="200" autocomplete="off"></div>
+      <div class="rv-campo"><label for="cg-ubicacion">Ubicación</label><input class="rv-input" id="cg-ubicacion" maxlength="200" autocomplete="off" placeholder="Ej.: Alberti / Giles · o «corredor»"></div>
+    </div>
+    <div class="cg-form-fila">
+      <div class="rv-campo"><label for="cg-c1">Contacto 1</label><textarea class="rv-input" id="cg-c1" rows="2" placeholder="Nombre y teléfono"></textarea></div>
+      <div class="rv-campo"><label for="cg-c2">Contacto 2</label><textarea class="rv-input" id="cg-c2" rows="2" placeholder="Nombre y teléfono"></textarea></div>
+    </div>
+    <fieldset class="cg-granos-form"><legend>Granos</legend><div id="cg-granos-form"></div></fieldset>
+    <div class="rv-campo"><label for="cg-obs">Observaciones</label><textarea class="rv-input" id="cg-obs" rows="2"></textarea></div>
+    <p class="rv-nota rv-nota--error oculto" id="cg-error" role="alert"></p>
+    <div class="im-dialogo-acciones">
+      <button type="button" class="rv-btn rv-btn--fantasma tf-peligro oculto" id="cg-borrar"><span data-icono="papelera" data-tamano="17"></span>Borrar</button>
+      <button type="button" class="rv-btn rv-btn--secundario" id="cg-cancelar">Cancelar</button>
+      <button type="submit" class="rv-btn rv-btn--primario">Guardar</button>
+    </div>
+  </form>
+</div>
+
 <!-- Avisos de mensajes sin precios: flotan sobre cualquier pantalla -->
 <div class="im-alertas" id="alertas" aria-live="polite"></div>
 
@@ -580,7 +650,8 @@ $("#hamburguesa").onclick = () => menu(true);
 $("#cerrar-menu").onclick = $("#velo").onclick = () => menu(false);
 addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if (!$("#capa-cot").classList.contains("oculto")) cerrarCot();
+  if (!$("#capa-cg").classList.contains("oculto")) $("#capa-cg").classList.add("oculto");
+  else if (!$("#capa-cot").classList.contains("oculto")) cerrarCot();
   else if (!$("#capa-msg").classList.contains("oculto")) cerrarMensaje();
   else menu(false);
 });
@@ -593,6 +664,7 @@ function mostrar(vista) {
   if (vista === "estadisticas") cargarEstadisticas();
   if (vista === "mercado") cargarMercado();
   if (vista === "tarifario") cargarTarifario();
+  if (vista === "compradores") cargarCompradores();
   if (vista === "fuentes") { cargarFuentes(); cargarCorredores(); }
   if (vista === "configuracion") cargarConfiguracion();
 }
@@ -1293,5 +1365,6 @@ document.querySelectorAll(".im-filtros").forEach((caja) => {
 <script src="/static/estadisticas.js"></script>
 <script src="/static/mercado.js"></script>
 <script src="/static/tarifario.js"></script>
+<script src="/static/compradores.js"></script>
 </body>
 </html>

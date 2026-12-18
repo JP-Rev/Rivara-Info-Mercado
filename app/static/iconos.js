@@ -1,6 +1,9 @@
 // Íconos SVG del portal (Rivara-Intranet/src/iconos.jsx): 24x24, trazo 1.7,
 // currentColor. Nada de emojis: cada sistema los dibuja distinto y a color.
 const TRAZOS = {
+  chat: '<path d="M4 20l1.5-4A8 8 0 1 1 9 19.5z"/>',
+  edificio: '<path d="M4 21V5l8-3v19M12 9l8 3v9M2 21h20"/><path d="M7 8h2M7 12h2M7 16h2M15 14h2M15 18h2"/>',
+  telefono: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   balanza: '<path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>',
   tendencia: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   grafico: '<path d="M4 20h16"/><path d="M7 20v-6M12 20V6M17 20v-9"/>',

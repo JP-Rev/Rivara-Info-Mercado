@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import Session, object_session
 
-from . import auth, config, correo, dolar, estadisticas, mercado, monitor, nombres, tarifas
+from . import auth, compradores, config, correo, dolar, estadisticas, mercado, monitor, nombres, tarifas
 from .db import Base, engine, get_session, migrar
 from .evolution import extraer_mensajes
 from .ingesta import generar_cotizaciones, guardar_mensaje, reprocesar
@@ -626,6 +626,60 @@ def ver_tarifario(tarifa: str | None = None, s: Session = Depends(get_session)):
     t["estadia"] = tarifas.estadias(s).get(t["tarifa"])
     t["de_pdf"] = t["tarifa"] in tarifas.nombres_pdf(s)
     return t
+
+
+# --------------------------------------------------------------------------- compradores de granos
+
+
+class CompradorDatos(BaseModel):
+    empresa: str
+    ubicacion: str | None = None
+    contacto1: str | None = None
+    contacto2: str | None = None
+    granos: list[str] = []
+    observaciones: str | None = None
+
+
+@app.get("/api/compradores", dependencies=[usuario_requerido])
+def listar_compradores(s: Session = Depends(get_session)):
+    return {"compradores": compradores.listar(s), "granos": compradores.ORDEN_GRANOS}
+
+
+@app.post("/api/compradores", dependencies=[admin_requerido])
+def crear_comprador(d: CompradorDatos, s: Session = Depends(get_session)):
+    try:
+        return compradores.crear(s, d.model_dump())
+    except compradores.CompradorError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+@app.put("/api/compradores/{cid}", dependencies=[admin_requerido])
+def cambiar_comprador(cid: int, d: CompradorDatos, s: Session = Depends(get_session)):
+    try:
+        r = compradores.cambiar(s, cid, d.model_dump())
+    except compradores.CompradorError as e:
+        raise HTTPException(422, str(e)) from None
+    if r is None:
+        raise HTTPException(404, "No existe ese comprador.")
+    return r
+
+
+@app.delete("/api/compradores/{cid}", dependencies=[admin_requerido])
+def borrar_comprador(cid: int, s: Session = Depends(get_session)):
+    if not compradores.borrar(s, cid):
+        raise HTTPException(404, "No existe ese comprador.")
+    return {"ok": True}
+
+
+@app.post("/api/compradores/importar", dependencies=[admin_requerido])
+async def importar_compradores(archivo: UploadFile = File(...), s: Session = Depends(get_session)):
+    datos = await archivo.read(compradores.MAX_XLSX + 1)
+    if not datos.startswith(b"PK"):
+        raise HTTPException(422, "El archivo no es un xlsx.")
+    try:
+        return compradores.importar_xlsx(s, datos)
+    except compradores.CompradorError as e:
+        raise HTTPException(422, str(e)) from None
 
 
 @app.post("/api/tarifario/pdf", dependencies=[admin_requerido])

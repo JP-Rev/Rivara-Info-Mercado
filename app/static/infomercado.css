@@ -731,3 +731,37 @@ pre.im-original {
   .est-seg--granos { align-self: stretch; }
   .est-seg button { padding: 8px 13px; }
 }
+
+/* ---- Compradores de granos ---- */
+.cg-filtros { display: flex; flex-direction: column; gap: 14px; }
+.cg-buscar { width: 100%; max-width: none; }
+.cg-filtros-fila { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.cg-ubic-campo { position: relative; max-width: 520px; }
+.cg-resumen { display: flex; align-items: center; gap: 12px; min-height: 20px; }
+.cg-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.cg-vacio { grid-column: 1 / -1; text-align: center; padding: 28px; }
+.cg-tarjeta { display: flex; flex-direction: column; gap: 12px; }
+.cg-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.cg-cab h3 { margin: 0; font-size: 17px; line-height: 1.3; }
+.cg-editar { padding: 6px 8px; min-height: 0; }
+.cg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cg-chips .rv-chip { text-transform: none; letter-spacing: 0; font-size: 12px; }
+.cg-contacto { display: flex; gap: 10px; font-size: 14px; line-height: 1.45; }
+.cg-contacto-ico { flex: none; display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--rv-tint); color: var(--rv-verde-osc); }
+.cg-tel { color: var(--rv-verde-osc); font-weight: 600; white-space: nowrap; }
+.cg-wa-fila { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cg-wa { min-height: 0; padding: 5px 12px; font-size: 13px; gap: 6px; }
+.cg-obs { margin: 0; padding: 10px 12px; border-radius: var(--rv-r-sm); background: var(--rv-bg); color: var(--rv-texto-2);
+  font-size: 13px; line-height: 1.45; white-space: pre-line; }
+.cg-dialogo { width: min(640px, 100%); max-height: 90vh; overflow-y: auto; }
+.cg-form-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cg-dialogo textarea { resize: vertical; min-height: 56px; font: inherit; }
+.cg-granos-form { border: 0; margin: 0; padding: 0; }
+.cg-granos-form legend { font-size: 13px; font-weight: 700; color: var(--rv-texto-2); margin-bottom: 6px; }
+.cg-granos-form > div { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 640px) {
+  .cg-lista { grid-template-columns: 1fr; }
+  .cg-form-fila { grid-template-columns: 1fr; }
+  .cg-ubic-campo { max-width: none; }
+}

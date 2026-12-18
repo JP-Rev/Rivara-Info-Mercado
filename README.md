@@ -359,6 +359,26 @@ Sin `DATABASE_URL` usa SQLite en `./datos/infomercado.db`.
 - Si un mensaje no indica el destino (p. ej. "Ideas de precio" genéricas), queda vacío.
 - Las ofertas que el corredor tacha (`~texto~`) se consideran retiradas y se ignoran.
 
+
+## Compradores de granos
+
+Menú **Compradores de granos** (todos los usuarios lo ven; cargar y editar, solo administradores):
+agenda de compradores y corredores con ubicación, contactos, granos y observaciones.
+
+- **Filtros inteligentes**, que se recuerdan en cada navegador:
+  - Búsqueda libre en empresa, contacto, ubicación y observaciones, sin acentos ni mayúsculas.
+    Busca por comienzo de palabra, y desde 3 letras en cualquier parte («mol cañ» → Molino Cañuelas).
+  - Grano: se pueden elegir varios, y aparecen los que compran cualquiera de ellos.
+  - Tipo: compradores o corredores (los que tienen «corredor» como ubicación).
+  - Ubicación con autocompletar y varias a la vez. «Alberti / Giles / Navarro» cuenta para las tres.
+- Los teléfonos se muestran como enlace para llamar y con botón de WhatsApp. Un número de 10 dígitos
+  sin el 54 se toma como de Argentina.
+- **Carga:** Configuración (abajo de la lista) → importar la planilla xlsx con las columnas Empresa,
+  Ubicación, Contacto 1, Contacto 2, Grano y Observaciones. La fila de encabezados se busca sola.
+  Una empresa que ya está se actualiza, sin importar acentos ni mayúsculas, y las nuevas se agregan.
+  Importar no borra nada; para borrar o editar, el lápiz de cada tarjeta. «Agregar» suma uno a mano.
+- Los datos viven en la base (tabla `compradores`), no en el repo.
+
 ## Tarifario
 
 Pantalla **Tarifario** (todos los usuarios la ven; los cambios, solo administradores):

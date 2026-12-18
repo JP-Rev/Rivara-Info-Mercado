@@ -167,3 +167,21 @@ class Tarifa(Base):
     nombre: Mapped[str] = mapped_column(String(80), primary_key=True)  # "Catac Enero 26 - 5%"
     km: Mapped[int] = mapped_column(Integer, primary_key=True)
     pesos: Mapped[float] = mapped_column(Numeric(14, 2))
+
+
+class Comprador(Base):
+    """Agenda de compradores de granos (y corredores) con sus contactos.
+
+    Los datos se cargan desde la app (planilla o a mano): no van en el repo.
+    """
+
+    __tablename__ = "compradores"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    empresa: Mapped[str] = mapped_column(String(200))
+    ubicacion: Mapped[str | None] = mapped_column(String(200))
+    contacto1: Mapped[str | None] = mapped_column(Text)
+    contacto2: Mapped[str | None] = mapped_column(Text)
+    granos: Mapped[str] = mapped_column(String(200), default="")  # "Soja,Trigo,Maíz"
+    observaciones: Mapped[str | None] = mapped_column(Text)
+    actualizado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
