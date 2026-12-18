@@ -44,15 +44,18 @@
         <span data-icono="documento" data-tamano="21"></span><span class="pt-nav-label">Info del Mercado</span>
         <span class="im-insignia oculto" id="conteo-alertas" aria-label="sin revisar"></span>
       </button>
-      <div class="im-nav-sep solo-admin oculto" role="separator"><span>Administración</span></div>
-      <button type="button" class="rv-nav-item solo-admin oculto" data-vista="fuentes">
+      <div class="im-nav-sep oculto" data-permiso="fuentes configuracion portal" role="separator"><span>Administración</span></div>
+      <button type="button" class="rv-nav-item oculto" data-permiso="fuentes" data-vista="fuentes">
         <span data-icono="personas" data-tamano="21"></span><span class="pt-nav-label">Fuentes</span>
         <span class="rv-nav-conteo" id="conteo-fuentes"></span>
       </button>
-      <button type="button" class="rv-nav-item solo-admin oculto" data-vista="importar">
+      <button type="button" class="rv-nav-item oculto" data-permiso="fuentes" data-vista="importar">
         <span data-icono="carpeta" data-tamano="21"></span><span class="pt-nav-label">Importar chat</span>
       </button>
-      <button type="button" class="rv-nav-item solo-admin oculto" data-vista="configuracion">
+      <button type="button" class="rv-nav-item oculto" data-permiso="portal" data-vista="permisos">
+        <span data-icono="llave" data-tamano="21"></span><span class="pt-nav-label">Permisos</span>
+      </button>
+      <button type="button" class="rv-nav-item oculto" data-permiso="configuracion" data-vista="configuracion">
         <span data-icono="engranaje" data-tamano="21"></span><span class="pt-nav-label">Configuración</span>
         <span class="im-insignia oculto" id="nav-wa-caido" aria-label="WhatsApp desconectado">!</span>
       </button>
@@ -183,7 +186,7 @@
         <div class="pt-titulo">
           <h2>Compradores de granos</h2>
           <div class="pt-titulo-acciones">
-            <button type="button" class="rv-btn rv-btn--primario solo-admin oculto" id="cg-nuevo"><span data-icono="mas" data-tamano="17"></span>Agregar</button>
+            <button type="button" class="rv-btn rv-btn--primario oculto" data-permiso="compradores" id="cg-nuevo"><span data-icono="mas" data-tamano="17"></span>Agregar</button>
           </div>
         </div>
         <div class="rv-card cg-filtros">
@@ -236,7 +239,7 @@
             <p class="rv-meta" id="tf-en-uso"></p>
             <div class="tf-desc-fila">
               <div class="rv-campo"><label for="tf-desc">Descuento (%)</label><input class="rv-input rv-num" id="tf-desc" type="number" inputmode="decimal" min="0" max="50" step="0.5"></div>
-              <button type="submit" class="rv-btn rv-btn--primario solo-admin oculto" id="tf-guardar">Guardar</button>
+              <button type="submit" class="rv-btn rv-btn--primario oculto" data-permiso="tarifario" id="tf-guardar">Guardar</button>
             </div>
             <p class="rv-meta">El descuento se aplica a la tarifa en uso: lo toman el cotizador, el flete de Mercado diario y el neto de Estadísticas.</p>
             <p class="rv-nota rv-nota--error oculto" id="tf-error" role="alert"></p>
@@ -254,7 +257,7 @@
           </div>
         </details>
 
-        <details class="rv-card tf-desplegable solo-admin oculto" id="tf-admin">
+        <details class="rv-card tf-desplegable oculto" data-permiso="tarifario" id="tf-admin">
           <summary><span><span data-icono="engranaje" data-tamano="18"></span> Configuración</span><span class="tf-flecha" aria-hidden="true">▾</span></summary>
           <div class="tf-desplegable-cuerpo tf-config">
             <section class="tf-bloque">
@@ -367,7 +370,7 @@
           <div class="rv-campo"><label for="i-hasta">Hasta</label><input class="rv-input" type="date" id="i-hasta"></div>
           <div class="rv-campo"><label for="i-q">Texto</label><input class="rv-input" id="i-q" placeholder="Contiene…"></div>
           <label class="im-check"><input type="checkbox" id="i-pend"> Solo sin revisar</label>
-          <label class="im-check solo-admin oculto"><input type="checkbox" id="i-elim"> Ver eliminados</label>
+          <label class="im-check oculto" data-permiso="cotizaciones"><input type="checkbox" id="i-elim"> Ver eliminados</label>
         </form>
         <div class="im-lista" id="l-informativos"></div>
         <div class="im-pie">
@@ -418,6 +421,19 @@
           </div>
           <div class="im-acciones"><button type="submit" class="rv-btn rv-btn--primario" id="b-importar">Importar</button></div>
         </form>
+      </section>
+
+      <!-- PERMISOS (solo admin del portal) -->
+      <section class="pt-columna oculto" data-seccion="permisos">
+        <div class="pt-titulo"><h2>Permisos</h2></div>
+        <p class="rv-nota rv-nota--info">Quién entra a Info Mercado se decide en el portal. Acá se define, además, qué áreas puede <strong>gestionar</strong> cada uno, sin hacerlo administrador del portal. Los administradores del portal pueden todo. En la lista aparece quien ya entró a la app al menos una vez.</p>
+        <div class="rv-card im-tabla">
+          <table class="rv-tabla im-tarjetas pm-tabla">
+            <thead id="pm-cab"></thead>
+            <tbody id="pm-lista"></tbody>
+          </table>
+        </div>
+        <ul class="rv-meta pm-areas" id="pm-areas"></ul>
       </section>
 
       <!-- CONFIGURACIÓN -->
@@ -564,7 +580,7 @@
     <p class="rv-meta">Si tiene precios que no se tomaron, podés cargarlos a mano y pasarle el mensaje a quien mantiene la app para sumar el formato.</p>
     <div class="im-dialogo-acciones">
       <button type="button" class="rv-btn rv-btn--secundario" id="m-cerrar">Cerrar</button>
-      <button type="button" class="rv-btn rv-btn--secundario solo-admin oculto" id="m-cargar"><span data-icono="mas" data-tamano="17"></span>Cargar precio</button>
+      <button type="button" class="rv-btn rv-btn--secundario oculto" data-permiso="cotizaciones" id="m-cargar"><span data-icono="mas" data-tamano="17"></span>Cargar precio</button>
       <button type="button" class="rv-btn rv-btn--primario" id="m-revisado"><span data-icono="chequeo" data-tamano="17"></span>Marcar como revisado</button>
     </div>
   </div>
@@ -610,6 +626,8 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 const PAGINA = 200;
 let offset = 0, offsetInf = 0, yo = null, totalCot = 0;
+// Permisos por área (los asigna un admin del portal en «Permisos»). "portal" = admin del portal.
+const puede = (area) => !!(yo && (yo.es_admin || (area !== "portal" && (yo.permisos || []).includes(area))));
 
 const esc = (s) => (s ?? "").toString().replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nada = '<span class="im-nada">—</span>';
@@ -690,6 +708,7 @@ function mostrar(vista) {
   if (vista === "compradores") cargarCompradores();
   if (vista === "fuentes") { cargarFuentes(); cargarCorredores(); }
   if (vista === "configuracion") cargarConfiguracion();
+  if (vista === "permisos") cargarPermisos();
 }
 $$("#nav .rv-nav-item").forEach((b) => b.onclick = () => mostrar(b.dataset.vista));
 
@@ -778,7 +797,7 @@ async function cargarCotizaciones() {
     det.className = "im-detalle oculto";
     det.innerHTML = `<td colspan="9"><div class="im-linea">${c.editada ? '<span class="rv-chip rv-chip--tint">Corregida a mano</span> ' : ""}Línea: <strong>${esc(c.linea_original)}</strong>${c.observaciones ? " · Obs.: " + esc(c.observaciones) : ""}</div>
       <pre class="im-original">${esc(c.mensaje_original)}</pre>
-      ${yo?.es_admin ? `<div class="im-correcciones">
+      ${puede("cotizaciones") ? `<div class="im-correcciones">
         <button type="button" class="rv-btn rv-btn--secundario" data-acc="editar"><span data-icono="lapiz" data-tamano="16"></span>Editar</button>
         <button type="button" class="rv-btn rv-btn--fantasma" data-acc="agregar"><span data-icono="mas" data-tamano="16"></span>Agregar otra de este mensaje</button>
         <button type="button" class="rv-btn rv-btn--fantasma" data-acc="borrar-cot"><span data-icono="papelera" data-tamano="16"></span>Eliminar esta cotización</button>
@@ -836,7 +855,7 @@ function paramsInf() {
 const mensajesInf = new Map();
 function tarjetaMensaje(m) {
   mensajesInf.set(m.id, m);
-  const admin = yo?.es_admin;
+  const admin = puede("cotizaciones");
   return `<article class="rv-card im-mensaje${m.revisado || m.eliminado ? "" : " im-pendiente"}" data-id="${m.id}">
     <div class="im-mensaje-cab">
       <span class="rv-meta rv-num">${esc(fechaCorta(m.fecha))} · ${esc(m.corredor)}${m.remitente_grupo ? ` · escribió ${esc(m.remitente_grupo)}` : ""}</span>
@@ -1343,8 +1362,8 @@ $("#salir").onclick = async () => {
   try { yo = await api("/api/yo"); } catch { return; }
   if (yo.portal_url) $("#volver-portal").href = yo.portal_url;
   $("#perfil-nombre").textContent = yo.nombre || yo.email;
-  $("#perfil-rol").textContent = yo.es_admin ? "Administrador" : "Usuario";
-  $$(".solo-admin").forEach((el) => el.classList.toggle("oculto", !yo.es_admin));
+  $("#perfil-rol").textContent = yo.es_admin ? "Administrador" : yo.permisos?.length ? "Gestiona algunas áreas" : "Usuario";
+  $$("[data-permiso]").forEach((el) => el.classList.toggle("oculto", !el.dataset.permiso.split(" ").some(puede)));
 
   // Por defecto, el día de hoy (fecha local, no UTC: después de las 21 h
   // toISOString ya daría mañana).
@@ -1389,5 +1408,6 @@ document.querySelectorAll(".im-filtros").forEach((caja) => {
 <script src="/static/mercado.js"></script>
 <script src="/static/tarifario.js"></script>
 <script src="/static/compradores.js"></script>
+<script src="/static/permisos.js"></script>
 </body>
 </html>

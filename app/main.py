@@ -50,7 +50,12 @@ _NO_CACHE = {"Cache-Control": "no-cache"}
 # Quién puede qué: cualquier usuario del portal con la app asignada consulta;
 # importar, reprocesar, activar fuentes y configurar es de los admin del portal.
 usuario_requerido = Depends(auth.requiere_usuario)
-admin_requerido = Depends(auth.requiere_admin)
+admin_requerido = Depends(auth.requiere_admin)  # administrador del portal
+puede_fuentes = Depends(auth.requiere_permiso("fuentes"))
+puede_cotizaciones = Depends(auth.requiere_permiso("cotizaciones"))
+puede_tarifario = Depends(auth.requiere_permiso("tarifario"))
+puede_compradores = Depends(auth.requiere_permiso("compradores"))
+puede_configuracion = Depends(auth.requiere_permiso("configuracion"))
 
 
 @app.middleware("http")
@@ -446,7 +451,7 @@ def _actualizar_tipo(m: Mensaje) -> None:
     m.revisado = True  # si alguien lo corrigió, ya lo revisó
 
 
-@app.delete("/api/mensajes/{mensaje_id}", dependencies=[admin_requerido])
+@app.delete("/api/mensajes/{mensaje_id}", dependencies=[puede_cotizaciones])
 def eliminar_mensaje(mensaje_id: int, s: Session = Depends(get_session)):
     m = _mensaje_o_404(s, mensaje_id)
     m.eliminado = True
@@ -457,7 +462,7 @@ def eliminar_mensaje(mensaje_id: int, s: Session = Depends(get_session)):
     return {"ok": True, "cotizaciones_borradas": n}
 
 
-@app.post("/api/mensajes/{mensaje_id}/restaurar", dependencies=[admin_requerido])
+@app.post("/api/mensajes/{mensaje_id}/restaurar", dependencies=[puede_cotizaciones])
 def restaurar_mensaje(mensaje_id: int, s: Session = Depends(get_session)):
     """Saca el mensaje de la papelera y vuelve a leer sus precios con el parser."""
     m = _mensaje_o_404(s, mensaje_id)
@@ -469,7 +474,7 @@ def restaurar_mensaje(mensaje_id: int, s: Session = Depends(get_session)):
     return {"ok": True, "cotizaciones": n}
 
 
-@app.post("/api/mensajes/{mensaje_id}/reparsear", dependencies=[admin_requerido])
+@app.post("/api/mensajes/{mensaje_id}/reparsear", dependencies=[puede_cotizaciones])
 def reparsear_mensaje(mensaje_id: int, s: Session = Depends(get_session)):
     """Descarta las correcciones a mano y vuelve a lo que lee el parser."""
     m = _mensaje_o_404(s, mensaje_id)
@@ -547,7 +552,7 @@ def _aplicar(c: Cotizacion, datos: CotizacionDatos) -> None:
             raise HTTPException(422, "Un negocio a fijar necesita al menos la referencia, el período de fijación o la prima.")
 
 
-@app.patch("/api/cotizaciones/{cotizacion_id}", dependencies=[admin_requerido])
+@app.patch("/api/cotizaciones/{cotizacion_id}", dependencies=[puede_cotizaciones])
 def editar_cotizacion(cotizacion_id: int, datos: CotizacionDatos, s: Session = Depends(get_session)):
     c = _cotizacion_o_404(s, cotizacion_id)
     _aplicar(c, datos)
@@ -556,7 +561,7 @@ def editar_cotizacion(cotizacion_id: int, datos: CotizacionDatos, s: Session = D
     return _fila(c)
 
 
-@app.delete("/api/cotizaciones/{cotizacion_id}", dependencies=[admin_requerido])
+@app.delete("/api/cotizaciones/{cotizacion_id}", dependencies=[puede_cotizaciones])
 def eliminar_cotizacion(cotizacion_id: int, s: Session = Depends(get_session)):
     c = _cotizacion_o_404(s, cotizacion_id)
     m = c.mensaje
@@ -567,7 +572,7 @@ def eliminar_cotizacion(cotizacion_id: int, s: Session = Depends(get_session)):
     return {"ok": True, "quedan": len(m.cotizaciones)}
 
 
-@app.post("/api/mensajes/{mensaje_id}/cotizaciones", dependencies=[admin_requerido])
+@app.post("/api/mensajes/{mensaje_id}/cotizaciones", dependencies=[puede_cotizaciones])
 def agregar_cotizacion(mensaje_id: int, datos: CotizacionDatos, s: Session = Depends(get_session)):
     """Carga a mano un precio que el parser no tomó."""
     m = _mensaje_o_404(s, mensaje_id)
@@ -645,7 +650,7 @@ def listar_compradores(s: Session = Depends(get_session)):
     return {"compradores": compradores.listar(s), "granos": compradores.ORDEN_GRANOS}
 
 
-@app.post("/api/compradores", dependencies=[admin_requerido])
+@app.post("/api/compradores", dependencies=[puede_compradores])
 def crear_comprador(d: CompradorDatos, s: Session = Depends(get_session)):
     try:
         return compradores.crear(s, d.model_dump())
@@ -653,7 +658,7 @@ def crear_comprador(d: CompradorDatos, s: Session = Depends(get_session)):
         raise HTTPException(422, str(e)) from None
 
 
-@app.put("/api/compradores/{cid}", dependencies=[admin_requerido])
+@app.put("/api/compradores/{cid}", dependencies=[puede_compradores])
 def cambiar_comprador(cid: int, d: CompradorDatos, s: Session = Depends(get_session)):
     try:
         r = compradores.cambiar(s, cid, d.model_dump())
@@ -664,14 +669,14 @@ def cambiar_comprador(cid: int, d: CompradorDatos, s: Session = Depends(get_sess
     return r
 
 
-@app.delete("/api/compradores/{cid}", dependencies=[admin_requerido])
+@app.delete("/api/compradores/{cid}", dependencies=[puede_compradores])
 def borrar_comprador(cid: int, s: Session = Depends(get_session)):
     if not compradores.borrar(s, cid):
         raise HTTPException(404, "No existe ese comprador.")
     return {"ok": True}
 
 
-@app.post("/api/tarifario/pdf", dependencies=[admin_requerido])
+@app.post("/api/tarifario/pdf", dependencies=[puede_tarifario])
 async def cargar_tarifa_pdf(archivo: UploadFile = File(...), usar: bool = Form(True), nombre: str | None = Form(None),
                             s: Session = Depends(get_session)):
     """Sube el PDF de la tarifa de referencia (sin descuento) y la carga como una tarifa más."""
@@ -689,7 +694,7 @@ class BorrarTarifas(BaseModel):
     todas_menos_en_uso: bool = False
 
 
-@app.post("/api/tarifario/borrar", dependencies=[admin_requerido])
+@app.post("/api/tarifario/borrar", dependencies=[puede_tarifario])
 def borrar_tarifas(pedido: BorrarTarifas, s: Session = Depends(get_session)):
     nombres = pedido.tarifas or []
     if pedido.todas_menos_en_uso:
@@ -707,12 +712,12 @@ class AvisoTarifas(BaseModel):
     fechas: str | None = None
 
 
-@app.get("/api/tarifario/aviso", dependencies=[admin_requerido])
+@app.get("/api/tarifario/aviso", dependencies=[puede_tarifario])
 def ver_aviso_tarifas(s: Session = Depends(get_session)):
     return tarifas.ajustes_aviso(s)
 
 
-@app.put("/api/tarifario/aviso", dependencies=[admin_requerido])
+@app.put("/api/tarifario/aviso", dependencies=[puede_tarifario])
 def cambiar_aviso_tarifas(cambio: AvisoTarifas, s: Session = Depends(get_session)):
     try:
         tarifas.cambiar_aviso(s, cambio.destinatarios, cambio.fechas)
@@ -722,7 +727,7 @@ def cambiar_aviso_tarifas(cambio: AvisoTarifas, s: Session = Depends(get_session
     return tarifas.ajustes_aviso(s)
 
 
-@app.post("/api/tarifario/aviso/prueba", dependencies=[admin_requerido])
+@app.post("/api/tarifario/aviso/prueba", dependencies=[puede_tarifario])
 def probar_aviso_tarifas(s: Session = Depends(get_session)):
     try:
         tarifas.mail_de_prueba(s)
@@ -742,13 +747,18 @@ def cotizar_tarifa(km: float, tarifa: str | None = None, toneladas: float | None
         raise HTTPException(422, str(e)) from None
 
 
-@app.get("/api/mercado-diario/referencias", dependencies=[admin_requerido])
+@app.get("/api/mercado-diario/referencias", dependencies=[puede_configuracion])
 def ver_referencias_mercado(s: Session = Depends(get_session)):
     return mercado.ajustes(s)
 
 
-@app.put("/api/mercado-diario/referencias", dependencies=[admin_requerido])
-def cambiar_referencias_mercado(cambio: MercadoCambio, s: Session = Depends(get_session)):
+@app.put("/api/mercado-diario/referencias")
+def cambiar_referencias_mercado(cambio: MercadoCambio, u: auth.UsuarioPortal = usuario_requerido,
+                                s: Session = Depends(get_session)):
+    # El descuento y la tarifa en uso se cambian también desde el Tarifario.
+    campos = {k for k, v in cambio.model_dump().items() if v is not None}
+    if not (u.puede("configuracion") or (campos <= {"descuento_pct", "tarifa"} and u.puede("tarifario"))):
+        raise HTTPException(403, "No tenés permiso para cambiar esto.")
     try:
         mercado.cambiar_ajustes(s, **cambio.model_dump())
     except mercado.ReferenciaError as e:
@@ -757,7 +767,7 @@ def cambiar_referencias_mercado(cambio: MercadoCambio, s: Session = Depends(get_
     return mercado.ajustes(s)
 
 
-@app.post("/api/mercado-diario/referencias", dependencies=[admin_requerido])
+@app.post("/api/mercado-diario/referencias", dependencies=[puede_configuracion])
 async def importar_referencias_mercado(archivo: UploadFile = File(...), s: Session = Depends(get_session)):
     """Sube la planilla de seguimiento (.xlsx): se leen las hojas "Ref" y "Tarifario"."""
     datos = await archivo.read(mercado.MAX_ARCHIVO + 1)
@@ -775,13 +785,13 @@ class DestinoManual(BaseModel):
     criterio: str | None = None
 
 
-@app.get("/api/mercado-diario/destinos", dependencies=[admin_requerido])
+@app.get("/api/mercado-diario/destinos", dependencies=[puede_configuracion])
 def ver_destinos_manuales(s: Session = Depends(get_session)):
     return mercado.destinos_manuales(s)
 
 
-@app.post("/api/mercado-diario/destinos", dependencies=[admin_requerido])
-@app.put("/api/mercado-diario/destinos/{rid}", dependencies=[admin_requerido])
+@app.post("/api/mercado-diario/destinos", dependencies=[puede_configuracion])
+@app.put("/api/mercado-diario/destinos/{rid}", dependencies=[puede_configuracion])
 def guardar_destino_manual(d: DestinoManual, rid: int | None = None, s: Session = Depends(get_session)):
     try:
         return mercado.guardar_destino_manual(s, d.nombre, d.km, d.tipo, d.criterio, rid)
@@ -791,25 +801,25 @@ def guardar_destino_manual(d: DestinoManual, rid: int | None = None, s: Session 
         raise HTTPException(404, "No existe ese destino.") from None
 
 
-@app.delete("/api/mercado-diario/destinos/{rid}", dependencies=[admin_requerido])
+@app.delete("/api/mercado-diario/destinos/{rid}", dependencies=[puede_configuracion])
 def borrar_destino_manual(rid: int, s: Session = Depends(get_session)):
     if not mercado.borrar_destino_manual(s, rid):
         raise HTTPException(404, "No existe ese destino.")
     return {"ok": True}
 
 
-@app.post("/api/dolar/actualizar", dependencies=[admin_requerido])
+@app.post("/api/dolar/actualizar", dependencies=[puede_configuracion])
 def actualizar_dolar(s: Session = Depends(get_session)):
     """Consulta el BNA ahora, fuera del horario."""
     return dolar.actualizar(s)
 
 
-@app.get("/api/configuracion", dependencies=[admin_requerido])
+@app.get("/api/configuracion", dependencies=[puede_configuracion])
 def ver_configuracion(s: Session = Depends(get_session)):
     return _configuracion(s)
 
 
-@app.put("/api/configuracion", dependencies=[admin_requerido])
+@app.put("/api/configuracion", dependencies=[puede_configuracion])
 def cambiar_configuracion(cambio: ConfiguracionCambio, s: Session = Depends(get_session)):
     if cambio.destinatarios is not None:
         try:
@@ -827,7 +837,7 @@ def cambiar_configuracion(cambio: ConfiguracionCambio, s: Session = Depends(get_
     return _configuracion(s)
 
 
-@app.post("/api/configuracion/probar-mail", dependencies=[admin_requerido])
+@app.post("/api/configuracion/probar-mail", dependencies=[puede_configuracion])
 def probar_mail(s: Session = Depends(get_session)):
     if not monitor.destinatarios(s):
         raise HTTPException(422, "Primero guardá al menos un destinatario.")
@@ -840,7 +850,7 @@ def probar_mail(s: Session = Depends(get_session)):
     return {"ok": True, "destinatarios": monitor.destinatarios(s)}
 
 
-@app.post("/api/configuracion/controlar", dependencies=[admin_requerido])
+@app.post("/api/configuracion/controlar", dependencies=[puede_configuracion])
 def controlar_ahora(s: Session = Depends(get_session)):
     if not config.EVOLUTION_API_KEY:
         raise HTTPException(503, "Falta EVOLUTION_API_KEY en el .env de la app: el control está apagado.")
@@ -857,7 +867,7 @@ def _corredores_de_fuentes(s: Session) -> set[str]:
     return {c for c in s.scalars(select(Fuente.corredor)) if c}
 
 
-@app.get("/api/corredores", dependencies=[admin_requerido])
+@app.get("/api/corredores", dependencies=[puede_fuentes])
 def listar_corredores_sin_fuente(s: Session = Depends(get_session)):
     de_fuentes = _corredores_de_fuentes(s)
     vivos = func.sum(case((Mensaje.eliminado.is_(False), 1), else_=0))
@@ -891,7 +901,7 @@ def _corredor_sin_fuente(s: Session, nombre: str) -> str:
     return nombre
 
 
-@app.post("/api/corredores/renombrar", dependencies=[admin_requerido])
+@app.post("/api/corredores/renombrar", dependencies=[puede_fuentes])
 def renombrar_corredor(datos: CorredorRenombrar, s: Session = Depends(get_session)):
     """Cambia el nombre en sus mensajes y cotizaciones. Si el nombre nuevo ya existe, quedan unificados."""
     de = _corredor_sin_fuente(s, datos.de)
@@ -909,7 +919,7 @@ class CorredorNombre(BaseModel):
     corredor: str
 
 
-@app.post("/api/corredores/eliminar", dependencies=[admin_requerido])
+@app.post("/api/corredores/eliminar", dependencies=[puede_fuentes])
 def eliminar_corredor(datos: CorredorNombre, s: Session = Depends(get_session)):
     """Manda todos sus mensajes a la papelera (se puede deshacer con restaurar)."""
     nombre = _corredor_sin_fuente(s, datos.corredor)
@@ -921,7 +931,7 @@ def eliminar_corredor(datos: CorredorNombre, s: Session = Depends(get_session)):
     return {"ok": True, "mensajes": msj, "cotizaciones_borradas": cot}
 
 
-@app.post("/api/corredores/restaurar", dependencies=[admin_requerido])
+@app.post("/api/corredores/restaurar", dependencies=[puede_fuentes])
 def restaurar_corredor(datos: CorredorNombre, s: Session = Depends(get_session)):
     """Saca sus mensajes de la papelera y vuelve a leer los precios con el parser."""
     nombre = _corredor_sin_fuente(s, datos.corredor)
@@ -952,7 +962,7 @@ def listar_fuentes(s: Session = Depends(get_session)):
     ]
 
 
-@app.post("/api/fuentes/nombres", dependencies=[admin_requerido])
+@app.post("/api/fuentes/nombres", dependencies=[puede_fuentes])
 async def traer_nombres(s: Session = Depends(get_session)):
     """Completa "Nombre en WhatsApp" con el nombre de cada grupo y contacto según Evolution."""
     if not config.EVOLUTION_API_KEY:
@@ -963,7 +973,7 @@ async def traer_nombres(s: Session = Depends(get_session)):
     return res
 
 
-@app.patch("/api/fuentes/{fuente_id}", dependencies=[admin_requerido])
+@app.patch("/api/fuentes/{fuente_id}", dependencies=[puede_fuentes])
 def cambiar_fuente(fuente_id: int, cambio: FuenteCambio, s: Session = Depends(get_session)):
     f = s.get(Fuente, fuente_id)
     if not f:
@@ -985,13 +995,13 @@ def cambiar_fuente(fuente_id: int, cambio: FuenteCambio, s: Session = Depends(ge
     return {"ok": True, "cotizaciones_actualizadas": actualizadas}
 
 
-@app.post("/api/reprocesar", dependencies=[admin_requerido])
+@app.post("/api/reprocesar", dependencies=[puede_fuentes])
 def api_reprocesar(desde: date | None = None, s: Session = Depends(get_session)):
     """Sin `desde` reprocesa todo; con `desde` (AAAA-MM-DD), solo desde ese día."""
     return reprocesar(s, desde=datetime.combine(desde, datetime.min.time()) if desde else None)
 
 
-@app.post("/api/importar", dependencies=[admin_requerido])
+@app.post("/api/importar", dependencies=[puede_fuentes])
 async def importar(
     archivo: UploadFile = File(...),
     corredor: str = Form(""),
@@ -1038,6 +1048,41 @@ def logout(request: Request):
     r = JSONResponse({"ok": True, "portal_url": auth.url_portal(request)})
     r.delete_cookie(auth.COOKIE, path="/", httponly=True, samesite="lax")
     return r
+
+
+# --------------------------------------------------------------------------- permisos de la app
+
+
+class PermisosCambio(BaseModel):
+    permisos: list[str]
+
+
+def _permiso_publico(p) -> dict:
+    return {"id": p.usuario_id, "email": p.email, "nombre": p.nombre,
+            "permisos": [a for a in (p.permisos or "").split(",") if a in auth.AREAS],
+            "ultimo_acceso": p.ultimo_acceso.isoformat(sep=" ", timespec="minutes") if p.ultimo_acceso else None}
+
+
+@app.get("/api/permisos", dependencies=[admin_requerido])
+def listar_permisos(s: Session = Depends(get_session)):
+    from .models import PermisoUsuario
+    filas = s.scalars(select(PermisoUsuario)).all()
+    return {"areas": [{"clave": k, "nombre": v} for k, v in auth.AREAS.items()],
+            "usuarios": [_permiso_publico(p) for p in sorted(filas, key=lambda p: (p.nombre or p.email or "").lower())]}
+
+
+@app.put("/api/permisos/{usuario_id}", dependencies=[admin_requerido])
+def cambiar_permisos(usuario_id: str, cambio: PermisosCambio, s: Session = Depends(get_session)):
+    from .models import PermisoUsuario
+    p = s.get(PermisoUsuario, usuario_id)
+    if p is None:
+        raise HTTPException(404, "Ese usuario todavía no entró a Info Mercado.")
+    malos = [a for a in cambio.permisos if a not in auth.AREAS]
+    if malos:
+        raise HTTPException(422, f"Área desconocida: {', '.join(malos)}.")
+    p.permisos = ",".join(a for a in auth.AREAS if a in cambio.permisos)
+    s.commit()
+    return _permiso_publico(p)
 
 
 # --------------------------------------------------------------------------- páginas

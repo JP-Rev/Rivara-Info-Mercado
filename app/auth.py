@@ -22,7 +22,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from urllib.parse import urlsplit
 
 import jwt
@@ -35,16 +36,31 @@ log = logging.getLogger("uvicorn.error")
 COOKIE = "rivara_he"
 
 
+# Áreas que se pueden gestionar sin ser administrador del portal. Los admin del
+# portal pueden todo y son los únicos que asignan permisos.
+AREAS = {
+    "fuentes": "Fuentes y corredores (incluye importar chat y reprocesar)",
+    "cotizaciones": "Corregir cotizaciones y mensajes",
+    "tarifario": "Tarifario (descuento, tarifas y aviso)",
+    "compradores": "Compradores de granos (alta, edición y baja)",
+    "configuracion": "Configuración (mercado diario, destinos, dólar y avisos por mail)",
+}
+
+
 @dataclass(frozen=True)
 class UsuarioPortal:
     id: str  # en el portal es TEXT (UUID), no un número
     email: str
     nombre: str
-    es_admin: bool
+    es_admin: bool  # administrador del portal
+    permisos: frozenset = field(default_factory=frozenset)
+
+    def puede(self, area: str) -> bool:
+        return self.es_admin or area in self.permisos
 
     def publico(self) -> dict:
         return {"id": self.id, "email": self.email, "nombre": self.nombre, "usuario": self.email,
-                "es_admin": self.es_admin}
+                "es_admin": self.es_admin, "permisos": sorted(a for a in AREAS if self.puede(a))}
 
 
 class PortalNoResponde(Exception):
@@ -140,17 +156,51 @@ def usuario_de_request(request: Request) -> UsuarioPortal | None:
                          nombre=payload.get("name") or "", es_admin=payload.get("role") == "ADMIN")
 
 
+# Último acceso: se escribe a lo sumo cada 5 minutos por usuario.
+_anotado: dict[str, float] = {}
+
+
+def _con_permisos(u: UsuarioPortal) -> UsuarioPortal:
+    """Suma los permisos de la app y anota que entró (para la pantalla Permisos)."""
+    from .db import SessionLocal
+    from .models import PermisoUsuario
+
+    with SessionLocal() as s:
+        p = s.get(PermisoUsuario, u.id)
+        ahora = time.monotonic()
+        if p is None or ahora - _anotado.get(u.id, 0) > 300 or (p.email, p.nombre) != (u.email, u.nombre):
+            if p is None:
+                p = PermisoUsuario(usuario_id=u.id, permisos="")
+                s.add(p)
+            p.email, p.nombre, p.ultimo_acceso = u.email or None, u.nombre or None, datetime.now()
+            s.commit()
+            _anotado[u.id] = ahora
+        permisos = frozenset(a for a in (p.permisos or "").split(",") if a in AREAS)
+    return replace(u, permisos=permisos)
+
+
 def requiere_usuario(request: Request) -> UsuarioPortal:
     u = usuario_de_request(request)
     if u is None:
         raise HTTPException(401, "Entrá desde el portal.")
-    return u
+    return _con_permisos(u)
 
 
 def requiere_admin(u: UsuarioPortal = Depends(requiere_usuario)) -> UsuarioPortal:
+    """Administrador del portal: el único que asigna permisos."""
     if not u.es_admin:
-        raise HTTPException(403, "Requiere permisos de administrador.")
+        raise HTTPException(403, "Requiere ser administrador del portal.")
     return u
+
+
+def requiere_permiso(area: str):
+    assert area in AREAS, area
+
+    def dependencia(u: UsuarioPortal = Depends(requiere_usuario)) -> UsuarioPortal:
+        if not u.puede(area):
+            raise HTTPException(403, f"No tenés permiso para gestionar: {AREAS[area]}.")
+        return u
+    return dependencia
 
 
 def url_portal(request: Request) -> str:

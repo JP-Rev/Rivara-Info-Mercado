@@ -329,8 +329,14 @@ guarda es la sesión de WhatsApp, y si se pierde se vuelve a escanear el QR. Se 
   puerto 1014, o por `PORTAL_APP_ID`). La respuesta se guarda 60 s
   (`PORTAL_CACHE_SEG`): quitar el acceso tarda hasta un minuto. Si el portal no
   responde, la app contesta 503 en vez de dejar pasar.
-- Administrador = administrador del portal. Consultar es para cualquier usuario
-  con la app asignada; importar, reprocesar, activar fuentes y configurar, solo admins.
+- Consultar es para cualquier usuario con la app asignada en el portal.
+- Gestionar va por área: Fuentes (incluye importar chat y reprocesar), Correcciones de
+  cotizaciones y mensajes, Tarifario, Compradores y Configuración.
+  - Los administradores del portal pueden todo.
+  - A los demás se les dan áreas en la pantalla **Permisos** de la app, que solo ven
+    los administradores del portal. No hace falta hacerlos admin del portal.
+  - En la lista aparece quien ya entró a la app al menos una vez.
+  - Los permisos se guardan en la tabla `permisos_usuarios`.
 - «Cerrar sesión» borra la cookie del portal: cierra el portal y todas las apps (la
   app lo avisa antes).
 - Las tablas `usuarios` y `sesiones` del login viejo quedan en la base sin uso.

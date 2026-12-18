@@ -789,3 +789,11 @@ pre.im-original {
 .dm-campos .dm-criterio { grid-column: 1 / -1; }
 .md-km-criterio { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 @media (max-width: 640px) { .dm-campos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .dm-campos > .rv-campo:first-child { grid-column: 1 / -1; } }
+
+/* ---- Permisos ---- */
+.pm-mail { display: block; color: var(--rv-texto-3); font-size: 12px; }
+.pm-c-area { text-align: center; width: 1%; white-space: normal; min-width: 92px; font-size: 12px; }
+.pm-check { display: inline-flex; padding: 6px; cursor: pointer; }
+.pm-check input { width: 18px; height: 18px; accent-color: var(--rv-verde); cursor: pointer; }
+@media (max-width: 640px) { .pm-c-area { text-align: right; width: auto; } }
+.pm-areas { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }

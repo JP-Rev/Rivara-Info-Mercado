@@ -6,7 +6,7 @@
 
   const pesos = (v) => (v == null ? "–" : `$ ${num2(v)}`);
   const pct = (v) => `${num(v, 2)} %`;
-  const esAdmin = () => !!(yo && yo.es_admin);
+  const esAdmin = () => puede("tarifario");
 
   function pintar() {
     const d = datos;

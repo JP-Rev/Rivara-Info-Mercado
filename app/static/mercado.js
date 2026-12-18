@@ -183,7 +183,7 @@
       sinRef.className = "rv-nota rv-nota--error";
     } else if (d.sin_referencia.length) {
       sinRef.textContent = `Sin km en la planilla (no se calcula el flete): ${d.sin_referencia.join(", ")}.`
-        + (yo?.es_admin ? " Se pueden cargar en Configuración → Destinos con km cargados a mano." : "");
+        + (puede("configuracion") ? " Se pueden cargar en Configuración → Destinos con km cargados a mano." : "");
       sinRef.className = "rv-nota rv-nota--info";
     } else sinRef.classList.add("oculto");
     let gl = "";

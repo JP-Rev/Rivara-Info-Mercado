@@ -5,7 +5,7 @@
   // Siempre arranca sin filtros: se ven todos.
   const F = { q: "", grano: "", tipo: "todos", ubic: [] };  // ubic: [{clave, nombre}]
   const guardarF = () => {};
-  const esAdmin = () => !!(yo && yo.es_admin);
+  const esAdmin = () => puede("compradores");
 
   // Sin acentos ni mayúsculas, signos como espacio: "Cañuelas" → "canuelas".
   const norm = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9ñ]+/g, " ").trim();

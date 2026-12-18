@@ -576,3 +576,33 @@ def test_compradores_alta_edicion_y_permisos():
     assert cliente.delete(f"/api/compradores/{c['id']}").json() == {"ok": True}
     assert cliente.delete(f"/api/compradores/{c['id']}").status_code == 404
     assert cliente.post("/api/compradores/importar").status_code in (404, 405)
+
+
+def test_permisos_por_area_sin_ser_admin_del_portal():
+    from app import auth
+    op = cliente_portal(app, sub="op-1", role="OPERADOR", email="op@rivara.com.ar", name="Operador")
+    yo = op.get("/api/yo").json()  # al entrar queda anotado para la pantalla Permisos
+    assert yo["permisos"] == [] and yo["es_admin"] is False
+    assert op.get("/api/corredores").status_code == 403
+    assert op.get("/api/permisos").status_code == 403
+    # el admin del portal le da Fuentes y Tarifario
+    lista = cliente.get("/api/permisos").json()
+    assert {a["clave"] for a in lista["areas"]} == set(auth.AREAS)
+    assert any(u["id"] == "op-1" and u["email"] == "op@rivara.com.ar" for u in lista["usuarios"])
+    assert cliente.put("/api/permisos/op-1", json={"permisos": ["nada"]}).status_code == 422
+    assert cliente.put("/api/permisos/no-entro", json={"permisos": []}).status_code == 404
+    r = cliente.put("/api/permisos/op-1", json={"permisos": ["tarifario", "fuentes"]}).json()
+    assert r["permisos"] == ["fuentes", "tarifario"]
+    assert op.get("/api/yo").json()["permisos"] == ["fuentes", "tarifario"]
+    assert op.get("/api/corredores").status_code == 200
+    assert op.post("/api/fuentes/nombres").status_code != 403
+    # Tarifario: puede el descuento, no el resto de la configuración del mercado
+    assert op.put("/api/mercado-diario/referencias", json={"descuento_pct": 0}).status_code == 200
+    assert op.put("/api/mercado-diario/referencias", json={"comision_pct": 1}).status_code == 403
+    assert op.get("/api/configuracion").status_code == 403
+    assert op.post("/api/compradores", json={"empresa": "X"}).status_code == 403
+    assert op.delete("/api/mensajes/999999").status_code == 403
+    assert op.put("/api/permisos/op-1", json={"permisos": ["configuracion"]}).status_code == 403  # no se autoasigna
+    # se los saca
+    cliente.put("/api/permisos/op-1", json={"permisos": []})
+    assert op.get("/api/corredores").status_code == 403

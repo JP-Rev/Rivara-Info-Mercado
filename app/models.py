@@ -189,3 +189,19 @@ class Comprador(Base):
     granos: Mapped[str] = mapped_column(String(200), default="")  # "Soja,Trigo,Maíz"
     observaciones: Mapped[str | None] = mapped_column(Text)
     actualizado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class PermisoUsuario(Base):
+    """Usuarios del portal que entraron a Info Mercado y qué áreas pueden gestionar.
+
+    Los asigna un administrador del portal desde la app (pantalla Permisos): así se
+    le da, por ejemplo, "Fuentes" a alguien sin hacerlo administrador del portal.
+    """
+
+    __tablename__ = "permisos_usuarios"
+
+    usuario_id: Mapped[str] = mapped_column(String(80), primary_key=True)  # id del portal (UUID)
+    email: Mapped[str | None] = mapped_column(String(200))
+    nombre: Mapped[str | None] = mapped_column(String(200))
+    permisos: Mapped[str] = mapped_column(String(300), default="")  # "fuentes,tarifario"
+    ultimo_acceso: Mapped[datetime | None] = mapped_column(DateTime)
