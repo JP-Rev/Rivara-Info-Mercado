@@ -553,48 +553,26 @@ def test_estadisticas_localidades_y_dolar():
     assert r["localidades"]["metrica"] == "neto"
 
 
-def _xlsx_compradores(filas):
-    import io
-    import openpyxl
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws["B2"] = "Listado de Compradores"
-    ws.append([])
-    ws.append([None, "Empresa/ Corredor", "Ubicación", "Contacto 1", "Contacto 2", "Grano", "Observaciones"])
-    for f in filas:
-        ws.append([None, *f])
-    b = io.BytesIO()
-    wb.save(b)
-    return b.getvalue()
-
-
-def test_compradores_importar_editar_y_permisos():
+def test_compradores_alta_edicion_y_permisos():
     from app.compradores import granos_de
     assert granos_de("Maiz/ Trigo / Soja") == ["Soja", "Trigo", "Maíz"]
     assert granos_de("Soja y girasol, Pepino") == ["Soja", "Girasol"]
-    datos = _xlsx_compradores([
-        ("Acopio Uno", "Pueblo A/ Pueblo B", "Juan (+54 9 2346 00-0000)", None, "Soja/ Trigo", "obs 1"),
-        ("Corredora Dos", "corredor", "Ana\n+54 9 11 0000-0000", "Pedro", "Maiz", None),
-        (None, None, None, None, None, None),
-    ])
-    archivo = {"archivo": ("c.xlsx", datos, "application/octet-stream")}
     lector = cliente_portal(app, sub=33, role="OPERADOR")
-    assert lector.post("/api/compradores/importar", files=archivo).status_code == 403
-    assert cliente.post("/api/compradores/importar", files={"archivo": ("c.txt", b"hola", "text/plain")}).status_code == 422
-    r = cliente.post("/api/compradores/importar", files=archivo).json()
-    assert r == {"nuevos": 2, "actualizados": 0, "total": 2}
-    # reimportar actualiza, no duplica
-    assert cliente.post("/api/compradores/importar", files=archivo).json()["actualizados"] == 2
+    nuevo = {"empresa": " Acopio  Uno ", "ubicacion": "Pueblo A/ Pueblo B", "contacto1": "Juan\n+54 9 2346 00-0000",
+             "granos": ["Trigo", "Soja", "Pepino"], "observaciones": ""}
+    assert lector.post("/api/compradores", json=nuevo).status_code == 403
+    assert cliente.post("/api/compradores", json={**nuevo, "empresa": " "}).status_code == 422
+    c = cliente.post("/api/compradores", json=nuevo).json()
+    assert c["empresa"] == "Acopio Uno" and c["granos"] == ["Soja", "Trigo"] and c["observaciones"] is None
+    cliente.post("/api/compradores", json={"empresa": "(Bodega) Zeta", "ubicacion": "corredor"})
     lista = lector.get("/api/compradores").json()
-    cs = {c["empresa"]: c for c in lista["compradores"]}
-    assert cs["Acopio Uno"]["granos"] == ["Soja", "Trigo"] and cs["Corredora Dos"]["contacto1"] == "Ana\n+54 9 11 0000-0000"
+    assert [x["empresa"] for x in lista["compradores"]] == ["Acopio Uno", "(Bodega) Zeta"]  # sin signos al ordenar
     assert "Maíz" in lista["granos"]
-    cid = cs["Acopio Uno"]["id"]
-    assert lector.put(f"/api/compradores/{cid}", json={"empresa": "X"}).status_code == 403
-    assert cliente.put(f"/api/compradores/{cid}", json={"empresa": " "}).status_code == 422
-    r = cliente.put(f"/api/compradores/{cid}", json={"empresa": "Acopio Uno", "granos": ["Maíz", "Soja"]}).json()
+    assert lector.put(f"/api/compradores/{c['id']}", json={"empresa": "X"}).status_code == 403
+    r = cliente.put(f"/api/compradores/{c['id']}", json={"empresa": "Acopio Uno", "granos": ["Maíz", "Soja"]}).json()
     assert r["granos"] == ["Soja", "Maíz"] and r["ubicacion"] is None
-    nuevo = cliente.post("/api/compradores", json={"empresa": "Molino Tres", "granos": ["Trigo"]}).json()
-    assert cliente.delete(f"/api/compradores/{nuevo['id']}").json() == {"ok": True}
-    assert cliente.delete(f"/api/compradores/{nuevo['id']}").status_code == 404
-    assert len(cliente.get("/api/compradores").json()["compradores"]) == 2
+    assert cliente.put("/api/compradores/99999", json={"empresa": "X"}).status_code == 404
+    assert lector.delete(f"/api/compradores/{c['id']}").status_code == 403
+    assert cliente.delete(f"/api/compradores/{c['id']}").json() == {"ok": True}
+    assert cliente.delete(f"/api/compradores/{c['id']}").status_code == 404
+    assert cliente.post("/api/compradores/importar").status_code in (404, 405)

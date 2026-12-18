@@ -373,10 +373,9 @@ agenda de compradores y corredores con ubicación, contactos, granos y observaci
   - Ubicación con autocompletar y varias a la vez. «Alberti / Giles / Navarro» cuenta para las tres.
 - Los teléfonos se muestran como enlace para llamar y con botón de WhatsApp. Un número de 10 dígitos
   sin el 54 se toma como de Argentina.
-- **Carga:** Configuración (abajo de la lista) → importar la planilla xlsx con las columnas Empresa,
-  Ubicación, Contacto 1, Contacto 2, Grano y Observaciones. La fila de encabezados se busca sola.
-  Una empresa que ya está se actualiza, sin importar acentos ni mayúsculas, y las nuevas se agregan.
-  Importar no borra nada; para borrar o editar, el lápiz de cada tarjeta. «Agregar» suma uno a mano.
+- **Carga:** solo a mano, desde la misma pantalla (los administradores): «Agregar» arriba, y el lápiz
+  de cada fila para editar o borrar. La planilla original se importó una vez; ya no hay importación.
+- Se ve como lista (tabla); en el celular cada fila pasa a tarjeta.
 - Los datos viven en la base (tabla `compradores`), no en el repo.
 
 ## Tarifario

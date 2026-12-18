@@ -671,17 +671,6 @@ def borrar_comprador(cid: int, s: Session = Depends(get_session)):
     return {"ok": True}
 
 
-@app.post("/api/compradores/importar", dependencies=[admin_requerido])
-async def importar_compradores(archivo: UploadFile = File(...), s: Session = Depends(get_session)):
-    datos = await archivo.read(compradores.MAX_XLSX + 1)
-    if not datos.startswith(b"PK"):
-        raise HTTPException(422, "El archivo no es un xlsx.")
-    try:
-        return compradores.importar_xlsx(s, datos)
-    except compradores.CompradorError as e:
-        raise HTTPException(422, str(e)) from None
-
-
 @app.post("/api/tarifario/pdf", dependencies=[admin_requerido])
 async def cargar_tarifa_pdf(archivo: UploadFile = File(...), usar: bool = Form(True), nombre: str | None = Form(None),
                             s: Session = Depends(get_session)):

@@ -207,19 +207,13 @@
           <div class="cg-resumen"><span class="rv-meta" id="cg-conteo" aria-live="polite"></span>
             <button type="button" class="md-dest-limpiar oculto" id="cg-limpiar">Limpiar filtros</button></div>
         </div>
-        <div class="cg-lista" id="cg-lista"></div>
+        <div class="rv-card im-tabla">
+          <table class="rv-tabla im-tarjetas cg-tabla">
+            <thead><tr><th>Empresa / corredor</th><th>Ubicación</th><th>Granos</th><th>Contactos</th><th>Observaciones</th><th id="cg-th-acc" class="oculto"></th></tr></thead>
+            <tbody id="cg-lista"></tbody>
+          </table>
+        </div>
 
-        <details class="rv-card tf-desplegable solo-admin oculto" id="cg-admin">
-          <summary><span><span data-icono="engranaje" data-tamano="18"></span> Configuración</span><span class="tf-flecha" aria-hidden="true">▾</span></summary>
-          <div class="tf-desplegable-cuerpo">
-            <form class="tf-bloque" id="cg-f-importar" novalidate>
-              <h4>Importar planilla (xlsx)</h4>
-              <p class="rv-meta">La planilla «Listado de Compradores» con las columnas Empresa, Ubicación, Contacto 1, Contacto 2, Grano y Observaciones. Las empresas que ya están se actualizan y las nuevas se agregan; no se borra ninguna.</p>
-              <div class="rv-campo"><label for="cg-xlsx">Archivo xlsx</label><input class="rv-input" type="file" id="cg-xlsx" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
-              <div class="im-acciones"><button type="submit" class="rv-btn rv-btn--primario" id="cg-b-importar">Importar</button></div>
-            </form>
-          </div>
-        </details>
       </section>
 
       <section class="pt-columna oculto" data-seccion="tarifario">

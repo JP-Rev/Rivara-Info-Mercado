@@ -43,34 +43,33 @@
     if (digitos.startsWith("0")) digitos = digitos.slice(1);
     return digitos.length === 10 ? "549" + digitos : digitos;
   }
+  // Un contacto en un renglón: nombre, teléfono (para llamar) y WhatsApp.
   function contacto(t) {
     if (!t) return "";
-    let html = "", ultimo = 0, tels = [];
+    let html = "", ultimo = 0, wa1 = null;
     for (const m of t.matchAll(RE_TEL)) {
       const d = m[0].replace(/\D/g, "");
       if (d.length < 10) continue;
       html += esc(t.slice(ultimo, m.index)) + `<a class="cg-tel rv-num" href="tel:+${wa(d)}">${esc(m[0].trim())}</a>`;
       ultimo = m.index + m[0].length;
-      tels.push(wa(d));
+      wa1 = wa1 || wa(d);
     }
     html += esc(t.slice(ultimo));
-    html = html.replace(/\(\s*(<a[^>]*>[^<]*<\/a>)\s*\)/g, "$1").replace(/\n/g, "<br>");
-    const botones = tels.map((n) => `<a class="rv-btn rv-btn--secundario cg-wa" href="https://wa.me/${n}" target="_blank" rel="noopener" title="WhatsApp +${n}">${icono("chat", 16)}<span>WhatsApp</span></a>`).join("");
-    return `<div class="cg-contacto"><span class="cg-contacto-ico">${icono("perfil", 16)}</span><div><div>${html}</div>${botones ? `<div class="cg-wa-fila">${botones}</div>` : ""}</div></div>`;
+    html = html.replace(/\(\s*(<a[^>]*>[^<]*<\/a>)\s*\)/g, "$1").replace(/\n/g, " ");
+    const boton = wa1 ? `<a class="cg-wa" href="https://wa.me/${wa1}" target="_blank" rel="noopener" title="WhatsApp +${wa1}" aria-label="WhatsApp +${wa1}">${icono("chat", 15)}</a>` : "";
+    return `<div class="cg-contacto"><span>${html}</span>${boton}</div>`;
   }
 
-  function tarjeta(c) {
-    const ubic = esCorredor(c) ? '<span class="rv-chip rv-chip--neutro">Corredor</span>'
-      : c._loc.map((l) => `<span class="rv-chip rv-chip--neutro cg-ubic-chip">${esc(l.nombre)}</span>`).join("");
-    return `<article class="rv-card cg-tarjeta">
-      <header class="cg-cab">
-        <h3>${esc(c.empresa)}</h3>
-        ${esAdmin() ? `<button type="button" class="rv-btn rv-btn--fantasma cg-editar" data-id="${c.id}" aria-label="Editar ${esc(c.empresa)}">${icono("lapiz", 16)}</button>` : ""}
-      </header>
-      <div class="cg-chips">${ubic}${c.granos.map((g) => `<span class="rv-chip rv-chip--tint">${esc(g)}</span>`).join("")}</div>
-      ${contacto(c.contacto1)}${contacto(c.contacto2)}
-      ${c.observaciones ? `<p class="cg-obs">${esc(c.observaciones)}</p>` : ""}
-    </article>`;
+  function fila(c) {
+    const ubic = esCorredor(c) ? '<span class="rv-chip rv-chip--neutro">Corredor</span>' : esc(c._loc.map((l) => l.nombre).join(" · "));
+    return `<tr>
+      <td class="cg-empresa"><strong>${esc(c.empresa)}</strong></td>
+      <td class="cg-ubic${ubic ? "" : " cg-sin"}">${ubic || nada}</td>
+      <td class="cg-granos${c.granos.length ? "" : " cg-sin"}"><span class="cg-chips">${c.granos.map((g) => `<span class="rv-chip rv-chip--tint">${esc(g)}</span>`).join("") || nada}</span></td>
+      <td class="cg-contactos${c.contacto1 || c.contacto2 ? "" : " cg-sin"}">${contacto(c.contacto1)}${contacto(c.contacto2)}${c.contacto1 || c.contacto2 ? "" : nada}</td>
+      <td class="cg-obs${c.observaciones ? "" : " cg-sin"}">${esc(c.observaciones) || nada}</td>
+      ${esAdmin() ? `<td class="cg-acc" data-l=""><button type="button" class="rv-btn rv-btn--fantasma cg-editar" data-id="${c.id}" aria-label="Editar ${esc(c.empresa)}" title="Editar o borrar">${icono("lapiz", 16)}</button></td>` : ""}
+    </tr>`;
   }
 
   function pintarFiltros() {
@@ -89,9 +88,10 @@
     const hay = F.q || F.granos.length || F.tipo !== "todos" || F.ubic.length;
     $("#cg-limpiar").classList.toggle("oculto", !hay);
     $("#cg-conteo").textContent = !lista.length ? "" : hay ? `${filas.length} de ${lista.length}` : `${lista.length} en la agenda`;
-    $("#cg-lista").innerHTML = filas.length ? filas.map(tarjeta).join("")
-      : `<div class="rv-card cg-vacio rv-meta">${lista.length ? "Ningún comprador coincide con los filtros."
-        : esAdmin() ? "Todavía no hay compradores: importá la planilla desde Configuración (abajo) o agregalos a mano." : "Todavía no hay compradores cargados."}</div>`;
+    $("#cg-th-acc").classList.toggle("oculto", !esAdmin());
+    $("#cg-lista").innerHTML = filas.length ? filas.map(fila).join("")
+      : `<tr><td colspan="6" class="cg-vacio rv-meta">${lista.length ? "Ningún comprador coincide con los filtros."
+        : esAdmin() ? "Todavía no hay compradores: agregalos con «Agregar»." : "Todavía no hay compradores cargados."}</td></tr>`;
     $$(".cg-editar").forEach((b) => b.onclick = () => abrir(lista.find((c) => c.id === Number(b.dataset.id))));
   }
 
@@ -202,19 +202,4 @@
     try { await api(`/api/compradores/${editando.id}`, { method: "DELETE" }); avisar("Comprador borrado."); cerrar(); cargar(); } catch (e) { fallo(e); }
   };
 
-  $("#cg-f-importar").onsubmit = async (e) => {
-    e.preventDefault();
-    const f = $("#cg-xlsx").files[0];
-    if (!f) return fallo(new Error("Elegí el archivo xlsx."));
-    const b = $("#cg-b-importar"), fd = new FormData();
-    fd.append("archivo", f);
-    b.disabled = true; b.textContent = "Importando…";
-    try {
-      const r = await api("/api/compradores/importar", { method: "POST", body: fd });
-      avisar(`Planilla importada: ${r.nuevos} nuevos, ${r.actualizados} actualizados (${r.total} en total).`);
-      $("#cg-xlsx").value = "";
-      cargar();
-    } catch (err) { fallo(err); }
-    b.disabled = false; b.textContent = "Importar";
-  };
 })();

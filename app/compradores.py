@@ -1,13 +1,10 @@
 """Compradores de granos: agenda con ubicación, contactos, granos y observaciones.
 
-Se carga subiendo la planilla "Listado de Compradores" (xlsx) o a mano. Al
-importar, una empresa que ya está se actualiza (se compara sin acentos ni
-mayúsculas) y una nueva se agrega: nunca se borra nada por importar.
+Se carga a mano desde la app (la planilla original se importó una sola vez).
 """
 
 from __future__ import annotations
 
-import io
 import re
 import unicodedata
 
@@ -16,17 +13,10 @@ from sqlalchemy.orm import Session
 
 from .models import Comprador
 
-MAX_XLSX = 10 * 1024 * 1024
-
 # Nombre canónico de cada grano según cómo se lo escribe.
 _GRANOS = {"soja": "Soja", "trigo": "Trigo", "maiz": "Maíz", "girasol": "Girasol", "cebada": "Cebada",
            "sorgo": "Sorgo", "colza": "Colza", "avena": "Avena"}
 ORDEN_GRANOS = ["Soja", "Trigo", "Maíz", "Girasol", "Cebada", "Sorgo", "Colza", "Avena"]
-
-# Encabezados de la planilla → campo. Se busca por comienzo, sin acentos.
-_COLUMNAS = [("empresa", "empresa"), ("ubicac", "ubicacion"), ("localidad", "ubicacion"), ("contacto 1", "contacto1"),
-             ("contacto 2", "contacto2"), ("contacto", "contacto1"), ("grano", "granos"), ("observ", "observaciones")]
-
 
 class CompradorError(ValueError):
     pass
@@ -106,56 +96,3 @@ def borrar(s: Session, cid: int) -> bool:
     s.delete(c)
     s.commit()
     return True
-
-
-def leer_xlsx(datos: bytes) -> list[dict]:
-    import openpyxl
-
-    if len(datos) > MAX_XLSX:
-        raise CompradorError("El archivo supera los 10 MB.")
-    try:
-        wb = openpyxl.load_workbook(io.BytesIO(datos), read_only=True, data_only=True)
-    except Exception as e:  # noqa: BLE001 — cualquier cosa que no sea un xlsx
-        raise CompradorError(f"No se pudo leer el xlsx: {e}") from None
-    try:
-        for ws in wb.worksheets:
-            filas = list(ws.iter_rows(max_row=2000, max_col=30, values_only=True))
-            for i, fila in enumerate(filas[:30]):
-                cols: dict[str, int] = {}
-                for j, v in enumerate(fila):
-                    t = norm(str(v)) if v is not None else ""
-                    for prefijo, campo in _COLUMNAS:
-                        if t.startswith(prefijo) and campo not in cols:
-                            cols[campo] = j
-                            break
-                if "empresa" not in cols:
-                    continue
-                salida = []
-                for f in filas[i + 1:]:
-                    d = {campo: (f[j] if j < len(f) else None) for campo, j in cols.items()}
-                    if _limpio(d.get("empresa")):
-                        salida.append(d)
-                return salida
-    finally:
-        wb.close()
-    raise CompradorError('No se encontró la fila de encabezados (una columna "Empresa").')
-
-
-def importar_xlsx(s: Session, datos: bytes) -> dict:
-    filas = leer_xlsx(datos)
-    if not filas:
-        raise CompradorError("La planilla no tiene compradores.")
-    existentes = {norm(c.empresa): c for c in s.scalars(select(Comprador))}
-    nuevos = actualizados = 0
-    for d in filas:
-        c = existentes.get(norm(_limpio(d.get("empresa"))))
-        if c is None:
-            c = Comprador()
-            s.add(c)
-            existentes[norm(_limpio(d.get("empresa")))] = c
-            nuevos += 1
-        else:
-            actualizados += 1
-        _aplicar(c, d)
-    s.commit()
-    return {"nuevos": nuevos, "actualizados": actualizados, "total": len(existentes)}
